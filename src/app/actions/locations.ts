@@ -8,7 +8,11 @@ import {
   assignSupervisorToLocation,
 } from '@/lib/db';
 import { SiteLocation } from '@/types';
-import { requireAdminSession, requireAuthSession } from '@/lib/rls';
+import {
+  requireAdminSession,
+  requireAuthSession,
+  getAuthorizedLocationIds,
+} from '@/lib/rls';
 import { validateLocationInput } from '@/lib/validation';
 import { captureError } from '@/lib/telemetry';
 import { revalidatePath } from 'next/cache';
@@ -173,6 +177,9 @@ export async function assignSupervisorAction(locationId: string, supervisorId: s
 }
 
 export async function getLocationsAction() {
-  await requireAuthSession();
-  return await getAllLocations();
+  const session = await requireAuthSession();
+  const locations = await getAllLocations();
+  if (session.role === 'ADMIN') return locations;
+  const allowedIds = await getAuthorizedLocationIds(session);
+  return locations.filter((location) => allowedIds !== 'ALL' && allowedIds.includes(location.location_id));
 }

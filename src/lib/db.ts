@@ -13,6 +13,7 @@ import {
   HolidayRecord,
   OvertimeRequest,
   FinalizedPayrollRun,
+  FieldReport,
 } from '@/types';
 import {
   isSqlConfigured,
@@ -63,6 +64,8 @@ import {
   sqlGetPayrollRuns,
   sqlSavePayrollRun,
   sqlUpdatePayrollRunWithVersion,
+  sqlGetFieldReports,
+  sqlUpsertFieldReport,
 } from './sql';
 import {
   isGoogleSheetsConfigured,
@@ -121,6 +124,8 @@ import {
   fileGetPayrollRuns,
   fileSavePayrollRun,
   fileUpdatePayrollRunWithVersion,
+  fileGetFieldReports,
+  fileUpsertFieldReport,
 } from './file-store';
 import { getSeedData } from './seed';
 
@@ -168,6 +173,7 @@ export async function findUserByUsername(username: string): Promise<User | null>
           username: r[3] || '',
           password_hash: r[4] || '',
           status: (r[5] as UserStatus) || 'ACTIVE',
+          employee_id: r[6] || undefined,
         };
       }
     }
@@ -205,9 +211,15 @@ export async function getAllUsers(): Promise<User[]> {
       username: r[3] || '',
       password_hash: r[4] || '',
       status: (r[5] as UserStatus) || 'ACTIVE',
+      employee_id: r[6] || undefined,
     }));
   }
   return await fileGetAllUsers();
+}
+
+export async function getUserById(userId: string): Promise<User | null> {
+  const users = await getAllUsers();
+  return users.find((user) => user.user_id === userId) || null;
 }
 
 export async function createUser(user: User): Promise<void> {
@@ -225,6 +237,7 @@ export async function createUser(user: User): Promise<void> {
       user.username,
       user.password_hash,
       user.status,
+      user.employee_id || '',
     ]);
     return;
   }
@@ -886,12 +899,13 @@ export async function clearErrorLogs(): Promise<void> {
 // ==========================================
 
 export async function exportDatabaseBackup(exportedBy: string): Promise<DatabaseBackup> {
-  const [users, locations, employees, attendance, supervisorAttendance] = await Promise.all([
+  const [users, locations, employees, attendance, supervisorAttendance, fieldReports] = await Promise.all([
     getAllUsers(),
     getAllLocations(),
     getAllEmployees(),
     getAttendanceRecords(),
     getSupervisorAttendanceRecords(),
+    getFieldReports(),
   ]);
 
   return {
@@ -905,6 +919,7 @@ export async function exportDatabaseBackup(exportedBy: string): Promise<Database
       employees: employees.length,
       attendance: attendance.length,
       supervisorAttendance: supervisorAttendance.length,
+      fieldReports: fieldReports.length,
     },
     data: {
       users,
@@ -912,6 +927,7 @@ export async function exportDatabaseBackup(exportedBy: string): Promise<Database
       employees,
       attendance,
       supervisorAttendance,
+      fieldReports,
     },
   };
 }
@@ -997,6 +1013,65 @@ export async function getPayrollRuns(): Promise<FinalizedPayrollRun[]> {
     return await sqlGetPayrollRuns();
   }
   return await fileGetPayrollRuns();
+}
+
+export async function getFieldReports(): Promise<FieldReport[]> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') return await sqlGetFieldReports();
+  if (mode === 'google_sheets') {
+    await initializeSpreadsheetTabs();
+    const rows = await readTabRows(TABS.FIELD_REPORTS);
+    return rows
+      .filter((row) => row[0] && row[1] && row[3])
+      .map((row) => ({
+        report_id: row[0],
+        location_id: row[1],
+        location_name: row[2] || '',
+        report_date: row[3],
+        supervisor_id: row[4] || '',
+        supervisor_name: row[5] || '',
+        work_done: row[6] || '',
+        pending_work: row[7] || '',
+        updated_at: row[8] || '',
+      }))
+      .sort((a, b) =>
+        b.report_date.localeCompare(a.report_date) || b.updated_at.localeCompare(a.updated_at)
+      );
+  }
+  return await fileGetFieldReports();
+}
+
+export async function upsertFieldReport(report: FieldReport): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlUpsertFieldReport(report);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    await initializeSpreadsheetTabs();
+    const rows = await readTabRows(TABS.FIELD_REPORTS);
+    const existingIndex = rows.findIndex(
+      (row) => row[1] === report.location_id && row[3] === report.report_date
+    );
+    const values = [
+      report.report_id,
+      report.location_id,
+      report.location_name,
+      report.report_date,
+      report.supervisor_id,
+      report.supervisor_name,
+      report.work_done,
+      report.pending_work,
+      report.updated_at,
+    ];
+    if (existingIndex < 0) {
+      await appendTabRow(TABS.FIELD_REPORTS, values);
+    } else {
+      await updateTabRow(TABS.FIELD_REPORTS, existingIndex + 2, values);
+    }
+    return;
+  }
+  await fileUpsertFieldReport(report);
 }
 
 export async function savePayrollRun(run: FinalizedPayrollRun): Promise<void> {

@@ -2,56 +2,75 @@ import React from 'react';
 import { getSession } from '@/lib/auth';
 import {
   getAllLocations,
-  getEmployeesByLocation,
   getAttendanceRecords,
   getSupervisorAttendanceRecords,
   getAllEmployees,
   getOvertimeRequests,
+  getFieldReports,
 } from '@/lib/db';
 import SupervisorAttendanceClient from './SupervisorAttendanceClient';
+import FieldReportCard from '@/components/FieldReportCard';
+import { getDateInTimeZone } from '@/lib/date-utils';
+import { redirect } from 'next/navigation';
 
 export const revalidate = 0;
 
 export default async function SupervisorPage() {
   const session = await getSession();
+  if (!session) redirect('/login');
   const today = new Date().toISOString().split('T')[0];
 
   const allLocations = await getAllLocations();
+  const isAdmin = session.role === 'ADMIN';
+  const accessibleLocations = isAdmin
+    ? allLocations
+    : allLocations.filter((location) => location.supervisor_id === session.user_id);
+  const assignedLocation = accessibleLocations[0] || null;
 
-  let assignedLocation = allLocations.find((l) => l.supervisor_id === session?.user_id);
-  if (!assignedLocation && allLocations.length > 0) {
-    assignedLocation = allLocations[0];
-  }
-
-  const isAdmin = session?.role === 'ADMIN';
-
-  const [employees, todayAttendance, todaySupervisorAttendance, allOtRequests] =
+  const [allEmployees, allAttendance, allSupervisorAttendance, allOtRequests, allFieldReports] =
     await Promise.all([
-      isAdmin
-        ? getAllEmployees()
-        : assignedLocation
-        ? getEmployeesByLocation(assignedLocation.location_id)
-        : Promise.resolve([]),
+      getAllEmployees(),
       getAttendanceRecords(today),
       getSupervisorAttendanceRecords(today),
       getOvertimeRequests(),
+      getFieldReports(),
     ]);
+  const employeeLocationIds = new Set(accessibleLocations.map((location) => location.location_id));
+  const employees = isAdmin
+    ? allEmployees
+    : allEmployees.filter((employee) => employeeLocationIds.has(employee.location_id));
+  const employeeIds = new Set(employees.map((employee) => employee.employee_id));
+  const todayAttendance = isAdmin
+    ? allAttendance
+    : allAttendance.filter((record) => employeeIds.has(record.employee_id));
+  const todaySupervisorAttendance = isAdmin
+    ? allSupervisorAttendance
+    : allSupervisorAttendance.filter((record) => record.supervisor_id === session.user_id);
 
   const scopedOtRequests = isAdmin
     ? allOtRequests
-    : assignedLocation
-    ? allOtRequests.filter((r) => r.location_id === assignedLocation!.location_id)
-    : [];
+    : allOtRequests.filter((request) => employeeLocationIds.has(request.location_id));
+  const fieldReports = isAdmin
+    ? allFieldReports
+    : allFieldReports.filter((report) => employeeLocationIds.has(report.location_id));
 
   return (
-    <SupervisorAttendanceClient
-      session={session!}
-      location={assignedLocation || null}
-      allLocations={isAdmin ? allLocations : assignedLocation ? [assignedLocation] : []}
-      initialEmployees={employees}
-      todayAttendance={todayAttendance}
-      todaySupervisorAttendance={todaySupervisorAttendance}
-      initialOtRequests={scopedOtRequests}
-    />
+    <div className="space-y-6">
+      <FieldReportCard
+        mode={isAdmin ? 'read' : 'edit'}
+        reports={fieldReports}
+        locations={isAdmin ? undefined : accessibleLocations}
+        todayDate={getDateInTimeZone(assignedLocation?.timezone || 'Asia/Kolkata')}
+      />
+      <SupervisorAttendanceClient
+        session={session}
+        location={assignedLocation}
+        allLocations={accessibleLocations}
+        initialEmployees={employees}
+        todayAttendance={todayAttendance}
+        todaySupervisorAttendance={todaySupervisorAttendance}
+        initialOtRequests={scopedOtRequests}
+      />
+    </div>
   );
 }

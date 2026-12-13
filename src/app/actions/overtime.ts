@@ -17,7 +17,7 @@ import {
   updatePayrollRunWithVersion,
 } from '@/lib/db';
 import {
-  requireAuthSession,
+  requireAdminOrSupervisorSession,
   requireAdminSession,
   assertCanAccessLocation,
   assertCanAccessEmployee,
@@ -55,7 +55,7 @@ export async function submitOvertimeRequestAction(params: {
   source?: 'SUPERVISOR_MANUAL' | 'AUTO_ATTENDANCE' | 'ADMIN_SHEET';
 }) {
   try {
-    const session = await requireAuthSession();
+    const session = await requireAdminOrSupervisorSession();
     await assertCanAccessLocation(session, params.locationId);
     await assertCanAccessEmployee(session, params.employeeId);
 
@@ -84,6 +84,9 @@ export async function submitOvertimeRequestAction(params: {
 
     const loc = locations.find((l) => l.location_id === params.locationId);
     if (!loc) return { success: false, error: 'Selected site location was not found.' };
+    if (emp.location_id !== loc.location_id) {
+      return { success: false, error: 'Employee is not assigned to the selected site.' };
+    }
 
     let startNorm: string | undefined;
     let endNorm: string | undefined;

@@ -14,6 +14,7 @@ export const TABS = {
   EMPLOYEES: 'Employees',
   ATTENDANCE: 'Attendance',
   SUPERVISOR_ATTENDANCE: 'Supervisor Attendance',
+  FIELD_REPORTS: 'Field Reports',
 };
 
 // Standard column headers for each tab
@@ -49,6 +50,17 @@ export const TAB_HEADERS = {
     'Check Out',
     'Latitude',
     'Longitude',
+  ],
+  [TABS.FIELD_REPORTS]: [
+    'Report ID',
+    'Location ID',
+    'Location Name',
+    'Report Date',
+    'Supervisor ID',
+    'Supervisor Name',
+    'Work Done',
+    'Pending Work',
+    'Updated At',
   ],
 };
 
@@ -127,6 +139,13 @@ export async function initializeSpreadsheetTabs(): Promise<boolean> {
           range: `${tab}!A1`,
           valueInputOption: 'USER_ENTERED',
           requestBody: { values: [headers] },
+        });
+      } else if (tab === TABS.USERS && !currentHeaders.includes('Employee ID')) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: sheetId,
+          range: `${tab}!G1`,
+          valueInputOption: 'USER_ENTERED',
+          requestBody: { values: [['Employee ID']] },
         });
       }
     }

@@ -17,8 +17,27 @@ export async function getSeedData(): Promise<{
   attendance: AttendanceRecord[];
   supervisorAttendance: SupervisorAttendanceRecord[];
 }> {
-  const adminPasswordHash = await bcrypt.hash('Afnan@Cubiq.com', SALT);
-  const supervisorPasswordHash = await bcrypt.hash('sup12345', SALT);
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const supervisorPassword = process.env.INITIAL_SUPERVISOR_PASSWORD;
+  const adminUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
+  const supervisorUsername = (process.env.INITIAL_SUPERVISOR_USERNAME || 'supervisor').trim();
+  if (
+    !adminUsername ||
+    !supervisorUsername ||
+    adminUsername.length > 128 ||
+    supervisorUsername.length > 128 ||
+    adminUsername.toLowerCase() === supervisorUsername.toLowerCase()
+  ) {
+    throw new Error('Initial admin and supervisor usernames must be distinct and no longer than 128 characters.');
+  }
+  if (!adminPassword || adminPassword.length < 12) {
+    throw new Error('INITIAL_ADMIN_PASSWORD must be set to at least 12 characters before initializing the database.');
+  }
+  if (!supervisorPassword || supervisorPassword.length < 12) {
+    throw new Error('INITIAL_SUPERVISOR_PASSWORD must be set to at least 12 characters before initializing the database.');
+  }
+  const adminPasswordHash = await bcrypt.hash(adminPassword, SALT);
+  const supervisorPasswordHash = await bcrypt.hash(supervisorPassword, SALT);
 
   const today = new Date().toISOString().split('T')[0];
 
@@ -27,7 +46,7 @@ export async function getSeedData(): Promise<{
       user_id: 'USR-ADMIN-1',
       name: 'Md Afnan',
       role: 'ADMIN',
-      username: 'admin',
+      username: adminUsername,
       password_hash: adminPasswordHash,
       status: 'ACTIVE',
       created_at: new Date().toISOString(),
@@ -36,7 +55,7 @@ export async function getSeedData(): Promise<{
       user_id: 'USR-SUP-1',
       name: 'Salman (Site Supervisor)',
       role: 'SUPERVISOR',
-      username: 'supervisor',
+      username: supervisorUsername,
       password_hash: supervisorPasswordHash,
       status: 'ACTIVE',
       created_at: new Date().toISOString(),

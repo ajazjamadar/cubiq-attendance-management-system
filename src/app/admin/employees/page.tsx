@@ -1,11 +1,18 @@
 import React from 'react';
-import { getAllEmployees, getAllLocations } from '@/lib/db';
+import { getAllEmployees, getAllLocations, getAllUsers } from '@/lib/db';
 import AdminEmployeesClient from './AdminEmployeesClient';
 
 export const revalidate = 0;
 
 export default async function AdminEmployeesPage() {
-  const [employees, locations] = await Promise.all([getAllEmployees(), getAllLocations()]);
+  const [employees, locations, users] = await Promise.all([
+    getAllEmployees(),
+    getAllLocations(),
+    getAllUsers(),
+  ]);
+  const portalEmployeeIds = users
+    .filter((user) => user.role === 'EMPLOYEE' && user.employee_id)
+    .map((user) => user.employee_id!);
 
   return (
     <div className="space-y-6">
@@ -18,7 +25,11 @@ export default async function AdminEmployeesPage() {
         </p>
       </div>
 
-      <AdminEmployeesClient employees={employees} locations={locations} />
+      <AdminEmployeesClient
+        employees={employees}
+        locations={locations}
+        portalEmployeeIds={portalEmployeeIds}
+      />
     </div>
   );
 }

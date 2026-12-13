@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
-
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'cubic-attendance-secure-jwt-key-change-in-production-2026'
-);
+import type { UserRole } from '@/types';
 
 const COOKIE_NAME = 'cubic_auth_token';
+const USER_ROLES: UserRole[] = ['ADMIN', 'SUPERVISOR', 'EMPLOYEE'];
+
+function getRoleHome(role: UserRole): string {
+  if (role === 'ADMIN') return '/admin';
+  return role === 'EMPLOYEE' ? '/employee' : '/supervisor';
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -24,13 +27,17 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = request.cookies.get(COOKIE_NAME)?.value;
-  let session: any = null;
+  let session: { role: UserRole } | null = null;
 
   if (token) {
     try {
-      const { payload } = await jwtVerify(token, SECRET_KEY);
-      session = payload;
-    } catch (err) {
+      const secret = process.env.JWT_SECRET;
+      if (!secret || secret.length < 32) throw new Error('JWT_SECRET is not configured.');
+      const { payload } = await jwtVerify(token, new TextEncoder().encode(secret));
+      if (typeof payload.role === 'string' && USER_ROLES.includes(payload.role as UserRole)) {
+        session = { role: payload.role as UserRole };
+      }
+    } catch {
       session = null;
     }
   }
@@ -42,12 +49,6 @@ export async function middleware(request: NextRequest) {
 
   // Handle Login Page
   if (pathname === '/login') {
-    if (session) {
-      if (session.role === 'ADMIN') {
-        return NextResponse.redirect(new URL('/admin', request.url));
-      }
-      return NextResponse.redirect(new URL('/supervisor', request.url));
-    }
     return NextResponse.next();
   }
 
@@ -59,7 +60,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(url);
     }
     if (session.role !== 'ADMIN') {
-      return NextResponse.redirect(new URL('/supervisor', request.url));
+      return NextResponse.redirect(new URL(getRoleHome(session.role), request.url));
     }
     return NextResponse.next();
   }
@@ -73,7 +74,19 @@ export async function middleware(request: NextRequest) {
     }
     // Both SUPERVISOR and ADMIN can access supervisor tools if needed
     if (session.role !== 'SUPERVISOR' && session.role !== 'ADMIN') {
-      return NextResponse.redirect(new URL('/login', request.url));
+      return NextResponse.redirect(new URL(getRoleHome(session.role), request.url));
+    }
+    return NextResponse.next();
+  }
+
+  if (pathname.startsWith('/employee')) {
+    if (!session) {
+      const url = new URL('/login', request.url);
+      url.searchParams.set('redirect', pathname);
+      return NextResponse.redirect(url);
+    }
+    if (session.role !== 'EMPLOYEE') {
+      return NextResponse.redirect(new URL(getRoleHome(session.role), request.url));
     }
     return NextResponse.next();
   }

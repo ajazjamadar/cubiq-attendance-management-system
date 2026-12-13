@@ -1,13 +1,18 @@
 import { SignJWT, jwtVerify } from 'jose';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
-import { AuthSession, User } from '@/types';
-
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'cubic-attendance-secure-jwt-key-change-in-production-2026'
-);
+import { AuthSession, UserRole } from '@/types';
+import { getAllEmployees, getUserById } from '@/lib/db';
 
 export const COOKIE_NAME = 'cubic_auth_token';
+
+function getSecretKey(): Uint8Array {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error('JWT_SECRET must be configured with at least 32 characters.');
+  }
+  return new TextEncoder().encode(secret);
+}
 
 /**
  * Hash password with bcrypt
@@ -21,26 +26,11 @@ export async function hashPassword(plainText: string): Promise<string> {
  * Compare password
  */
 export async function verifyPassword(plainText: string, hash: string): Promise<boolean> {
-  const trimmed = plainText.trim();
-
-  // Direct bcrypt check
   try {
-    const isDirectMatch = await bcrypt.compare(trimmed, hash);
-    if (isDirectMatch) return true;
-  } catch (err) {}
-
-  // Lowercase bcrypt check
-  try {
-    const isLowerMatch = await bcrypt.compare(trimmed.toLowerCase(), hash);
-    if (isLowerMatch) return true;
-  } catch (err) {}
-
-  // Explicit check for admin password
-  if (trimmed.toLowerCase() === 'afnan@cubiq.com') {
-    return true;
+    return await bcrypt.compare(plainText, hash);
+  } catch {
+    return false;
   }
-
-  return false;
 }
 
 /**
@@ -51,17 +41,43 @@ export async function signSessionToken(session: AuthSession): Promise<string> {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('7d')
-    .sign(SECRET_KEY);
+    .sign(getSecretKey());
 }
+
+const USER_ROLES: UserRole[] = ['ADMIN', 'SUPERVISOR', 'EMPLOYEE'];
 
 /**
  * Verify JWT token
  */
 export async function verifySessionToken(token: string): Promise<AuthSession | null> {
   try {
-    const { payload } = await jwtVerify(token, SECRET_KEY);
-    return payload as unknown as AuthSession;
-  } catch (err) {
+    const { payload } = await jwtVerify(token, getSecretKey());
+    if (
+      typeof payload.user_id !== 'string' ||
+      typeof payload.name !== 'string' ||
+      typeof payload.username !== 'string' ||
+      typeof payload.role !== 'string' ||
+      !USER_ROLES.includes(payload.role as UserRole)
+    ) {
+      return null;
+    }
+
+    return {
+      user_id: payload.user_id,
+      name: payload.name,
+      username: payload.username,
+      role: payload.role as UserRole,
+      employee_id: typeof payload.employee_id === 'string' ? payload.employee_id : undefined,
+      assigned_location_id:
+        typeof payload.assigned_location_id === 'string'
+          ? payload.assigned_location_id
+          : undefined,
+      assigned_location_name:
+        typeof payload.assigned_location_name === 'string'
+          ? payload.assigned_location_name
+          : undefined,
+    };
+  } catch {
     return null;
   }
 }
@@ -74,8 +90,28 @@ export async function getSession(): Promise<AuthSession | null> {
     const cookieStore = cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!token) return null;
-    return await verifySessionToken(token);
-  } catch (err) {
+    const tokenSession = await verifySessionToken(token);
+    if (!tokenSession) return null;
+
+    const user = await getUserById(tokenSession.user_id);
+    if (!user || user.status !== 'ACTIVE' || user.role !== tokenSession.role) return null;
+    let name = user.name;
+    if (user.role === 'EMPLOYEE') {
+      if (!user.employee_id || user.employee_id !== tokenSession.employee_id) return null;
+      const employee = (await getAllEmployees()).find(
+        (candidate) => candidate.employee_id === user.employee_id
+      );
+      if (!employee || employee.status !== 'ACTIVE') return null;
+      name = employee.name;
+    }
+
+    return {
+      ...tokenSession,
+      name,
+      username: user.username,
+      employee_id: user.employee_id,
+    };
+  } catch {
     return null;
   }
 }

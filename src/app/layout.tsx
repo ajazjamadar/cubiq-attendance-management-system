@@ -42,7 +42,6 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: '/brand/cubiq-symbol-light.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico' },
       { url: '/logo.png', sizes: '192x192', type: 'image/png' },
     ],
     apple: [{ url: '/logo.png', sizes: '180x180', type: 'image/png' }],
@@ -57,9 +56,9 @@ export const metadata: Metadata = {
     siteName: 'CUBIQ Attendance',
     images: [
       {
-        url: '/logo-full.png',
-        width: 1200,
-        height: 630,
+        url: '/logo-square.png',
+        width: 512,
+        height: 512,
         alt: 'CUBIQ Attendance Management System',
       },
     ],

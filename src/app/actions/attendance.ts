@@ -19,7 +19,7 @@ import { validateGeofence } from '@/lib/geo';
 import { AttendanceRecord, AttendanceStatus, SupervisorAttendanceRecord } from '@/types';
 import { calculateHoursWorked, evaluatePunctuality } from '@/lib/attendance-utils';
 import {
-  requireAuthSession,
+  requireAdminOrSupervisorSession,
   requireAdminSession,
   assertCanAccessLocation,
   assertCanAccessEmployee,
@@ -44,7 +44,7 @@ export async function markEmployeeCheckInAction(params: {
   notes?: string;
 }) {
   try {
-    const session = await requireAuthSession();
+    const session = await requireAdminOrSupervisorSession();
     const rl = checkRateLimit(`att:${session.user_id}:${getClientIdentifier()}`, 120, 60_000);
     if (!rl.allowed) {
       return {
@@ -56,7 +56,22 @@ export async function markEmployeeCheckInAction(params: {
     await assertCanAccessLocation(session, params.locationId);
     await assertCanAccessEmployee(session, params.employeeId);
 
-    const { employeeId, employeeName, locationId, latitude, longitude } = params;
+    const employee = (await getAllEmployees()).find(
+      (candidate) => candidate.employee_id === params.employeeId
+    );
+    if (!employee) {
+      return { success: false, message: 'Employee record was not found.' };
+    }
+    if (employee.status !== 'ACTIVE') {
+      return { success: false, message: 'This employee account is inactive.' };
+    }
+    if (employee.location_id !== params.locationId) {
+      return { success: false, message: 'Employee is not assigned to the selected site.' };
+    }
+
+    const employeeId = employee.employee_id;
+    const employeeName = employee.name;
+    const { locationId, latitude, longitude } = params;
     const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
 
     const location = await getLocationById(locationId);
@@ -173,12 +188,22 @@ export async function markEmployeeCheckOutAction(params: {
   bypassGeofence?: boolean;
 }) {
   try {
-    const session = await requireAuthSession();
-    const { attendanceId, locationId, latitude, longitude } = params;
-
-    if (locationId) {
-      await assertCanAccessLocation(session, locationId);
+    const session = await requireAdminOrSupervisorSession();
+    const { attendanceId, latitude, longitude } = params;
+    const record = (await getAttendanceRecords()).find(
+      (candidate) => candidate.attendance_id === attendanceId
+    );
+    if (!record) return { success: false, message: 'Attendance record was not found.' };
+    const employee = (await getAllEmployees()).find(
+      (candidate) => candidate.employee_id === record.employee_id
+    );
+    if (!employee) return { success: false, message: 'Employee record was not found.' };
+    await assertCanAccessEmployee(session, employee.employee_id);
+    await assertCanAccessLocation(session, employee.location_id);
+    if (params.locationId && params.locationId !== employee.location_id) {
+      return { success: false, message: 'Attendance record does not belong to the selected site.' };
     }
+    const locationId = employee.location_id;
 
     const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
     if (!isAdminOverride && locationId && latitude !== undefined && longitude !== undefined) {
@@ -240,13 +265,22 @@ export async function markSupervisorCheckInAction(params: {
   notes?: string;
 }) {
   try {
-    const session = await requireAuthSession();
+    const session = await requireAdminOrSupervisorSession();
     if (session.role !== 'ADMIN' && session.user_id !== params.supervisorId) {
       return { success: false, message: 'Row-Level Security: You can only check in for yourself.' };
     }
     await assertCanAccessLocation(session, params.locationId);
 
-    const { supervisorId, supervisorName, locationId, latitude, longitude } = params;
+    const user = (await getAllUsers()).find(
+      (candidate) =>
+        candidate.user_id === params.supervisorId &&
+        (candidate.role === 'SUPERVISOR' ||
+          (session.role === 'ADMIN' && candidate.role === 'ADMIN'))
+    );
+    if (!user) return { success: false, message: 'Supervisor account was not found.' };
+    const supervisorId = user.user_id;
+    const supervisorName = user.name;
+    const { locationId, latitude, longitude } = params;
     const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
 
     const location = await getLocationById(locationId);
@@ -328,7 +362,14 @@ export async function markSupervisorCheckInAction(params: {
  */
 export async function markSupervisorCheckOutAction(attendanceId: string, customTime?: string) {
   try {
-    await requireAuthSession();
+    const session = await requireAdminOrSupervisorSession();
+    const record = (await getSupervisorAttendanceRecords()).find(
+      (candidate) => candidate.attendance_id === attendanceId
+    );
+    if (!record) return { success: false, message: 'Supervisor attendance record was not found.' };
+    if (session.role !== 'ADMIN' && record.supervisor_id !== session.user_id) {
+      return { success: false, message: 'You can only check out your own attendance record.' };
+    }
     const now = new Date();
     const time = customTime ? normalizeTimeToSeconds(customTime) : now.toTimeString().split(' ')[0];
 
@@ -382,6 +423,9 @@ export async function adminCreateAttendanceAction(params: {
       const employees = await getAllEmployees();
       const emp = employees.find((e) => e.employee_id === params.targetId);
       if (!emp) return { success: false, error: 'Selected employee was not found.' };
+      if (emp.location_id !== location.location_id) {
+        return { success: false, error: 'Employee is not assigned to the selected site.' };
+      }
 
       const punctuality = evaluatePunctuality(
         checkInNorm,
@@ -533,7 +577,7 @@ export async function adminDeleteAttendanceAction(
  * Export CSV Report data
  */
 export async function generateAttendanceCsv(type: 'employee' | 'supervisor', dateFilter?: string) {
-  await requireAuthSession();
+  await requireAdminSession();
   if (type === 'employee') {
     const records = await getAttendanceRecords(dateFilter);
     const headers = [

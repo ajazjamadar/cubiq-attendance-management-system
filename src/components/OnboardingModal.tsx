@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { AuthSession } from '@/types';
+import BrandMark from '@/components/BrandMark';
 import {
   Compass,
   MapPin,
@@ -126,11 +127,7 @@ export default function OnboardingModal({ session }: Props) {
             >
               <div className="p-6 border-b border-storm-200 dark:border-white/[0.08] flex items-start justify-between gap-4 bg-storm-100/60 dark:bg-matte-850/80">
                 <div className="flex items-center gap-3">
-                  <img
-                    src="/logo.png"
-                    alt="CUBIQ"
-                    className="h-10 w-10 rounded-xl bg-white dark:bg-matte-800 border border-storm-200 dark:border-white/10 p-0.5 object-contain"
-                  />
+                  <BrandMark variant="auto" size={40} className="h-10 w-10" />
                   <div>
                     <span className="text-[10px] font-bold uppercase tracking-widest text-safety-600 dark:text-safety-400">
                       Workspace Onboarding

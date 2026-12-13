@@ -5,12 +5,16 @@ import {
   updateEmployee,
   deleteEmployee,
   getAllEmployees,
+  getAllUsers,
   getEmployeesByLocation,
   getLocationById,
+  createUser,
+  updateUserStatus,
+  deleteUser,
 } from '@/lib/db';
 import { Employee, UserStatus } from '@/types';
 import {
-  requireAuthSession,
+  requireAdminOrSupervisorSession,
   requireAdminSession,
   assertCanAccessLocation,
   assertCanAccessEmployee,
@@ -18,10 +22,12 @@ import {
 import { validateEmployeeInput } from '@/lib/validation';
 import { captureError } from '@/lib/telemetry';
 import { revalidatePath } from 'next/cache';
+import { randomBytes, randomUUID } from 'crypto';
+import { hashPassword } from '@/lib/auth';
 
 export async function createEmployeeAction(formData: FormData) {
   try {
-    const session = await requireAuthSession();
+    const session = await requireAdminOrSupervisorSession();
 
     const name = (formData.get('name') as string)?.trim() || '';
     const phone = (formData.get('phone') as string)?.trim() || '';
@@ -82,7 +88,7 @@ export async function createEmployeeAction(formData: FormData) {
 
 export async function updateEmployeeAction(formData: FormData) {
   try {
-    const session = await requireAuthSession();
+    const session = await requireAdminOrSupervisorSession();
 
     const employeeId = (formData.get('employee_id') as string)?.trim() || '';
     const name = (formData.get('name') as string)?.trim() || '';
@@ -93,6 +99,9 @@ export async function updateEmployeeAction(formData: FormData) {
 
     if (!employeeId) {
       return { success: false, error: 'Employee ID is required.' };
+    }
+    if (status !== 'ACTIVE' && status !== 'INACTIVE') {
+      return { success: false, error: 'Invalid employee status.' };
     }
 
     const validation = validateEmployeeInput({ name, phone, designation, locationId });
@@ -116,6 +125,12 @@ export async function updateEmployeeAction(formData: FormData) {
     };
 
     await updateEmployee(updatedEmployee);
+    const linkedUser = (await getAllUsers()).find(
+      (user) => user.role === 'EMPLOYEE' && user.employee_id === employeeId
+    );
+    if (linkedUser) {
+      await updateUserStatus(linkedUser.user_id, status);
+    }
     revalidatePath('/supervisor');
     revalidatePath('/supervisor/employees');
     revalidatePath('/admin/employees');
@@ -132,6 +147,12 @@ export async function deleteEmployeeAction(employeeId: string) {
     await requireAdminSession();
     if (!employeeId) return { success: false, error: 'Employee ID is required.' };
 
+    const linkedUsers = (await getAllUsers()).filter(
+      (user) => user.role === 'EMPLOYEE' && user.employee_id === employeeId
+    );
+    for (const user of linkedUsers) {
+      await deleteUser(user.user_id);
+    }
     await deleteEmployee(employeeId);
     revalidatePath('/supervisor');
     revalidatePath('/supervisor/employees');
@@ -146,11 +167,64 @@ export async function deleteEmployeeAction(employeeId: string) {
 }
 
 export async function getEmployeesAction(locationId?: string) {
-  const session = await requireAuthSession();
+  const session = await requireAdminOrSupervisorSession();
   if (locationId) {
     await assertCanAccessLocation(session, locationId);
     return await getEmployeesByLocation(locationId);
   }
   await requireAdminSession();
   return await getAllEmployees();
+}
+
+type CreateEmployeePortalAccountResult =
+  | {
+      success: true;
+      username: string;
+      temporaryPassword: string;
+      employeeId: string;
+    }
+  | { success: false; error: string };
+
+export async function createEmployeePortalAccountAction(
+  employeeId: string
+): Promise<CreateEmployeePortalAccountResult> {
+  try {
+    await requireAdminSession();
+    const employee = (await getAllEmployees()).find(
+      (item) => item.employee_id === employeeId && item.status === 'ACTIVE'
+    );
+    if (!employee) {
+      return { success: false, error: 'An active employee record is required.' };
+    }
+
+    const users = await getAllUsers();
+    if (users.some((user) => user.role === 'EMPLOYEE' && user.employee_id === employeeId)) {
+      return { success: false, error: 'This employee already has portal access.' };
+    }
+
+    const username = employee.employee_id.toLowerCase();
+    if (users.some((user) => user.username.toLowerCase() === username)) {
+      return { success: false, error: 'The employee ID is already used as a login name.' };
+    }
+
+    const temporaryPassword = randomBytes(18).toString('base64url');
+    await createUser({
+      user_id: `USR-EMP-${randomUUID()}`,
+      name: employee.name,
+      role: 'EMPLOYEE',
+      username,
+      password_hash: await hashPassword(temporaryPassword),
+      status: 'ACTIVE',
+      employee_id: employee.employee_id,
+      created_at: new Date().toISOString(),
+    });
+
+    revalidatePath('/admin/employees');
+    return { success: true, username, temporaryPassword, employeeId };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Failed to create employee portal access.',
+    };
+  }
 }

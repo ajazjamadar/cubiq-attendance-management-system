@@ -17,6 +17,7 @@ import { logoutAction } from '@/app/actions/auth';
 import { AuthSession } from '@/types';
 import ThemeToggle from '@/components/ThemeToggle';
 import InstallAppButton from '@/components/InstallAppButton';
+import BrandMark from '@/components/BrandMark';
 
 interface NavbarProps {
   session: AuthSession;
@@ -25,6 +26,8 @@ interface NavbarProps {
 export default function Navbar({ session }: NavbarProps) {
   const pathname = usePathname();
   const isAdmin = session.role === 'ADMIN';
+  const isEmployee = session.role === 'EMPLOYEE';
+  const homeHref = isAdmin ? '/admin' : isEmployee ? '/employee' : '/supervisor';
 
   const adminLinks = [
     { href: '/admin', label: 'Dashboard', icon: Boxes },
@@ -41,18 +44,19 @@ export default function Navbar({ session }: NavbarProps) {
     { href: '/supervisor/history', label: 'History', icon: FileSpreadsheet },
   ];
 
-  const navLinks = isAdmin ? adminLinks : supervisorLinks;
+  const employeeLinks = [{ href: '/employee', label: 'My Attendance', icon: Users }];
+  const navLinks = isAdmin ? adminLinks : isEmployee ? employeeLinks : supervisorLinks;
 
   return (
     <header className="glass-bar border-b sticky top-0 z-40 shadow-xs transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           <div className="flex items-center gap-8">
-            <Link href={isAdmin ? '/admin' : '/supervisor'} className="flex items-center gap-3 group">
-              <img
-                src="/logo.png"
-                alt="CUBIQ Logo"
-                className="h-10 w-10 object-contain rounded-xl border border-storm-200 dark:border-white/10 shadow-2xs group-hover:scale-105 transition bg-white dark:bg-matte-800 p-0.5"
+            <Link href={homeHref} className="flex items-center gap-3 group">
+              <BrandMark
+                variant="auto"
+                size={40}
+                className="h-10 w-10 group-hover:scale-105 transition"
               />
               <div className="flex flex-col">
                 <span className="font-bold text-base tracking-tight text-storm-900 dark:text-white flex items-center gap-1.5">

@@ -2,21 +2,25 @@ import React from 'react';
 import { getSession } from '@/lib/auth';
 import { getAllLocations, getAttendanceRecords, getEmployeesByLocation } from '@/lib/db';
 import SupervisorHistoryClient from './SupervisorHistoryClient';
+import { redirect } from 'next/navigation';
 
 export const revalidate = 0;
 
 export default async function SupervisorHistoryPage() {
   const session = await getSession();
+  if (!session) redirect('/login');
   const allLocations = await getAllLocations();
 
-  let assignedLocation = allLocations.find((l) => l.supervisor_id === session?.user_id);
-  if (!assignedLocation && allLocations.length > 0) {
-    assignedLocation = allLocations[0];
-  }
+  const assignedLocations = allLocations.filter(
+    (location) => location.supervisor_id === session.user_id
+  );
+  const assignedLocation = assignedLocations[0] || null;
 
   const [allAttendance, siteEmployees] = await Promise.all([
     getAttendanceRecords(),
-    assignedLocation ? getEmployeesByLocation(assignedLocation.location_id) : [],
+    Promise.all(assignedLocations.map((location) => getEmployeesByLocation(location.location_id))).then(
+      (employeesBySite) => employeesBySite.flat()
+    ),
   ]);
 
   const siteEmpIds = new Set(siteEmployees.map((e) => e.employee_id));

@@ -14,6 +14,7 @@ import {
   HolidayRecord,
   OvertimeRequest,
   FinalizedPayrollRun,
+  FieldReport,
 } from '@/types';
 import { getSeedData } from './seed';
 import { DEFAULT_BASELINE_POLICY } from './overtime-engine';
@@ -31,6 +32,7 @@ export interface DatabaseSchema {
   holidays?: HolidayRecord[];
   overtimeRequests?: OvertimeRequest[];
   payrollRuns?: FinalizedPayrollRun[];
+  fieldReports?: FieldReport[];
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -68,6 +70,7 @@ async function loadData(): Promise<DatabaseSchema> {
           holidays: parsed.holidays || [],
           overtimeRequests: parsed.overtimeRequests || [],
           payrollRuns: parsed.payrollRuns || [],
+          fieldReports: parsed.fieldReports || [],
         };
         return cachedData;
       }
@@ -90,6 +93,7 @@ async function loadData(): Promise<DatabaseSchema> {
     holidays: [],
     overtimeRequests: [],
     payrollRuns: [],
+    fieldReports: [],
   };
 
   saveData(cachedData);
@@ -259,6 +263,27 @@ export async function fileUpdateEmployee(emp: Employee): Promise<void> {
 export async function fileDeleteEmployee(employeeId: string): Promise<void> {
   const db = await loadData();
   db.employees = db.employees.filter((e) => e.employee_id !== employeeId);
+  saveData(db);
+}
+
+export async function fileGetFieldReports(): Promise<FieldReport[]> {
+  const db = await loadData();
+  return [...(db.fieldReports || [])].sort((a, b) =>
+    b.report_date.localeCompare(a.report_date) || b.updated_at.localeCompare(a.updated_at)
+  );
+}
+
+export async function fileUpsertFieldReport(report: FieldReport): Promise<void> {
+  const db = await loadData();
+  db.fieldReports = db.fieldReports || [];
+  const existingIndex = db.fieldReports.findIndex(
+    (item) => item.location_id === report.location_id && item.report_date === report.report_date
+  );
+  if (existingIndex === -1) {
+    db.fieldReports.push(report);
+  } else {
+    db.fieldReports[existingIndex] = report;
+  }
   saveData(db);
 }
 
@@ -456,6 +481,9 @@ export async function fileRestoreAllData(snapshot: Partial<DatabaseSchema>): Pro
     payrollRuns: Array.isArray(snapshot.payrollRuns)
       ? snapshot.payrollRuns
       : current.payrollRuns || [],
+    fieldReports: Array.isArray(snapshot.fieldReports)
+      ? snapshot.fieldReports
+      : current.fieldReports || [],
   };
   saveData(next);
 }

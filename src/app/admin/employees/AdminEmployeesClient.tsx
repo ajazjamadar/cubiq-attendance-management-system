@@ -6,6 +6,7 @@ import {
   createEmployeeAction,
   updateEmployeeAction,
   deleteEmployeeAction,
+  createEmployeePortalAccountAction,
 } from '@/app/actions/employees';
 import {
   Users,
@@ -22,18 +23,22 @@ import {
   Check,
   AlertCircle,
   Loader2,
+  KeyRound,
 } from 'lucide-react';
 
 interface Props {
   employees: Employee[];
   locations: SiteLocation[];
+  portalEmployeeIds: string[];
 }
 
 export default function AdminEmployeesClient({
   employees: initialEmployees,
   locations,
+  portalEmployeeIds: initialPortalEmployeeIds,
 }: Props) {
   const [employees, setEmployees] = useState<Employee[]>(initialEmployees);
+  const [portalEmployeeIds, setPortalEmployeeIds] = useState(initialPortalEmployeeIds);
   const [search, setSearch] = useState('');
   const [selectedLocation, setSelectedLocation] = useState('ALL');
 
@@ -59,6 +64,12 @@ export default function AdminEmployeesClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [portalCredentials, setPortalCredentials] = useState<{
+    employeeId: string;
+    username: string;
+    password: string;
+  } | null>(null);
+  const [portalLoadingEmployeeId, setPortalLoadingEmployeeId] = useState<string | null>(null);
 
   const filteredEmployees = useMemo(() => {
     return employees.filter((emp) => {
@@ -167,6 +178,23 @@ export default function AdminEmployeesClient({
     setTimeout(() => setSuccessMsg(null), 3500);
   };
 
+  const handleCreatePortalAccess = async (employee: Employee) => {
+    setError(null);
+    setPortalLoadingEmployeeId(employee.employee_id);
+    const result = await createEmployeePortalAccountAction(employee.employee_id);
+    if (!result.success) {
+      setError(result.error || 'Failed to create employee portal access.');
+    } else {
+      setPortalEmployeeIds((current) => [...current, employee.employee_id]);
+      setPortalCredentials({
+        employeeId: result.employeeId,
+        username: result.username,
+        password: result.temporaryPassword,
+      });
+    }
+    setPortalLoadingEmployeeId(null);
+  };
+
   const handleExportCsv = () => {
     const headers = [
       'Employee ID',
@@ -211,6 +239,40 @@ export default function AdminEmployeesClient({
           <button onClick={() => setSuccessMsg(null)}>
             <X className="w-4 h-4 text-storm-400 hover:text-storm-800 dark:hover:text-white" />
           </button>
+        </div>
+      )}
+
+      {portalCredentials && (
+        <section
+          aria-live="polite"
+          className="rounded-xl border border-amber-400/40 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-bold">Employee portal access created</h2>
+              <p className="mt-1 text-xs">
+                Share these sign-in details securely. The temporary password is shown only once.
+              </p>
+              <p className="mt-2 font-mono text-xs">
+                Employee: {portalCredentials.employeeId} · Username: {portalCredentials.username} ·
+                Temporary password: {portalCredentials.password}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPortalCredentials(null)}
+              className="rounded-lg p-1 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+              aria-label="Dismiss temporary credentials"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+      )}
+
+      {error && !isAddModalOpen && !editingEmployee && (
+        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
+          {error}
         </div>
       )}
 
@@ -331,6 +393,26 @@ export default function AdminEmployeesClient({
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right whitespace-nowrap space-x-1.5">
+                      {portalEmployeeIds.includes(emp.employee_id) ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <Check className="h-3.5 w-3.5" />
+                          Portal enabled
+                        </span>
+                      ) : emp.status === 'ACTIVE' ? (
+                        <button
+                          type="button"
+                          disabled={portalLoadingEmployeeId === emp.employee_id}
+                          onClick={() => handleCreatePortalAccess(emp)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#9A2E07] dark:text-[#FFAA7D] hover:bg-safety-500/10 rounded-lg transition border border-safety-500/30 disabled:opacity-50"
+                        >
+                          {portalLoadingEmployeeId === emp.employee_id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <KeyRound className="h-3.5 w-3.5" />
+                          )}
+                          Create login
+                        </button>
+                      ) : null}
                       <button
                         onClick={() => openEditModal(emp)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-storm-700 dark:text-storm-200 hover:text-storm-900 dark:hover:text-white hover:bg-storm-100 dark:hover:bg-matte-800 rounded-lg transition border border-storm-200 dark:border-white/10"

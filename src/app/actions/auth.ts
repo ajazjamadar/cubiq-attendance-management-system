@@ -1,6 +1,12 @@
 'use server';
 
-import { findUserByUsername, getAllLocations, getAllUsers, deleteUser } from '@/lib/db';
+import {
+  findUserByUsername,
+  getAllLocations,
+  getAllUsers,
+  getAllEmployees,
+  deleteUser,
+} from '@/lib/db';
 import { verifyPassword, setSessionCookie, clearSessionCookie, getSession } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { AuthSession } from '@/types';
@@ -18,7 +24,7 @@ export async function loginAction(formData: FormData) {
   }
 
   const username = (formData.get('username') as string)?.trim();
-  const password = (formData.get('password') as string)?.trim();
+  const password = formData.get('password') as string;
 
   if (!username || !password) {
     return { success: false, error: 'Please enter both username/email and password.' };
@@ -39,6 +45,22 @@ export async function loginAction(formData: FormData) {
         success: false,
         error: 'This account has been deactivated. Contact an administrator to reactivate access.',
       };
+    }
+
+    if (!['ADMIN', 'SUPERVISOR', 'EMPLOYEE'].includes(user.role)) {
+      return { success: false, error: 'This account has an unsupported access role.' };
+    }
+
+    if (user.role === 'EMPLOYEE') {
+      const employee = user.employee_id
+        ? (await getAllEmployees()).find((item) => item.employee_id === user.employee_id)
+        : null;
+      if (!employee || employee.status !== 'ACTIVE') {
+        return {
+          success: false,
+          error: 'This employee account is not linked to an active employee record.',
+        };
+      }
     }
 
     const isMatch = await verifyPassword(password, user.password_hash);
@@ -63,6 +85,7 @@ export async function loginAction(formData: FormData) {
       name: user.name,
       username: user.username,
       role: user.role,
+      employee_id: user.employee_id,
       assigned_location_id: assignedLocationId,
       assigned_location_name: assignedLocationName,
     };
@@ -78,7 +101,12 @@ export async function loginAction(formData: FormData) {
     return {
       success: true,
       role: user.role,
-      redirectUrl: user.role === 'ADMIN' ? '/admin' : '/supervisor',
+      redirectUrl:
+        user.role === 'ADMIN'
+          ? '/admin'
+          : user.role === 'EMPLOYEE'
+          ? '/employee'
+          : '/supervisor',
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Unexpected authentication failure.';
@@ -102,7 +130,7 @@ export async function deleteMyAccountAction(formData: FormData) {
     return { success: false, error: 'You must be signed in to delete your account.' };
   }
 
-  const password = (formData.get('password') as string)?.trim() || '';
+  const password = (formData.get('password') as string) || '';
   const confirmText = (formData.get('confirm') as string)?.trim() || '';
 
   if (confirmText !== 'DELETE') {

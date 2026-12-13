@@ -13,6 +13,7 @@ import {
   HolidayRecord,
   OvertimeRequest,
   FinalizedPayrollRun,
+  FieldReport,
 } from '@/types';
 import { getSeedData } from './seed';
 import { DEFAULT_BASELINE_POLICY } from './overtime-engine';
@@ -88,9 +89,11 @@ export async function initializeSqlTables(): Promise<void> {
       username VARCHAR(128) UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
       status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
+      employee_id VARCHAR(64),
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     );
   `);
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(64);`);
 
   await client.query(`
     CREATE TABLE IF NOT EXISTS locations (
@@ -235,6 +238,17 @@ export async function initializeSqlTables(): Promise<void> {
       status VARCHAR(32) NOT NULL,
       version INTEGER NOT NULL DEFAULT 1,
       payload JSONB NOT NULL
+    );
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS field_reports (
+      report_id VARCHAR(128) PRIMARY KEY,
+      location_id VARCHAR(64) NOT NULL,
+      report_date VARCHAR(32) NOT NULL,
+      updated_at VARCHAR(64) NOT NULL,
+      payload JSONB NOT NULL,
+      UNIQUE (location_id, report_date)
     );
   `);
 
@@ -387,6 +401,7 @@ export async function sqlFindUserByUsername(username: string): Promise<User | nu
     username: r.username,
     password_hash: r.password_hash,
     status: r.status,
+    employee_id: r.employee_id || undefined,
     created_at: r.created_at,
   };
 }
@@ -402,6 +417,7 @@ export async function sqlGetAllUsers(): Promise<User[]> {
     username: r.username,
     password_hash: r.password_hash,
     status: r.status,
+    employee_id: r.employee_id || undefined,
     created_at: r.created_at,
   }));
 }
@@ -410,9 +426,17 @@ export async function sqlCreateUser(user: User): Promise<void> {
   await initializeSqlTables();
   const pool = getPool();
   await pool.query(
-    `INSERT INTO users (user_id, name, role, username, password_hash, status)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [user.user_id, user.name, user.role, user.username, user.password_hash, user.status]
+    `INSERT INTO users (user_id, name, role, username, password_hash, status, employee_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      user.user_id,
+      user.name,
+      user.role,
+      user.username,
+      user.password_hash,
+      user.status,
+      user.employee_id || null,
+    ]
   );
 }
 
@@ -923,6 +947,7 @@ export async function sqlRestoreBackup(data: {
   employees?: Employee[];
   attendance?: AttendanceRecord[];
   supervisorAttendance?: SupervisorAttendanceRecord[];
+  fieldReports?: FieldReport[];
 }): Promise<void> {
   await initializeSqlTables();
   const client = await getPool().connect();
@@ -933,9 +958,17 @@ export async function sqlRestoreBackup(data: {
       await client.query('DELETE FROM users');
       for (const u of data.users) {
         await client.query(
-          `INSERT INTO users (user_id, name, role, username, password_hash, status)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [u.user_id, u.name, u.role, u.username, u.password_hash, u.status]
+          `INSERT INTO users (user_id, name, role, username, password_hash, status, employee_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            u.user_id,
+            u.name,
+            u.role,
+            u.username,
+            u.password_hash,
+            u.status,
+            u.employee_id || null,
+          ]
         );
       }
     }
@@ -1018,6 +1051,23 @@ export async function sqlRestoreBackup(data: {
             sup.notes || null,
           ]
         );
+      }
+
+      if (data.fieldReports) {
+        await client.query('DELETE FROM field_reports');
+        for (const report of data.fieldReports) {
+          await client.query(
+            `INSERT INTO field_reports (report_id, location_id, report_date, updated_at, payload)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [
+              report.report_id,
+              report.location_id,
+              report.report_date,
+              report.updated_at,
+              JSON.stringify(report),
+            ]
+          );
+        }
       }
     }
 
@@ -1117,6 +1167,35 @@ export async function sqlSavePayrollRun(run: FinalizedPayrollRun): Promise<void>
      VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (run_id) DO UPDATE SET status = EXCLUDED.status, version = EXCLUDED.version, payload = EXCLUDED.payload`,
     [run.run_id, run.month, run.location_scope, run.status, run.version, JSON.stringify(run)]
+  );
+}
+
+export async function sqlGetFieldReports(): Promise<FieldReport[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const result = await pool.query(
+    'SELECT payload FROM field_reports ORDER BY report_date DESC, updated_at DESC'
+  );
+  return result.rows.map((row) => row.payload as FieldReport);
+}
+
+export async function sqlUpsertFieldReport(report: FieldReport): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO field_reports (report_id, location_id, report_date, updated_at, payload)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (location_id, report_date)
+     DO UPDATE SET report_id = EXCLUDED.report_id,
+                   updated_at = EXCLUDED.updated_at,
+                   payload = EXCLUDED.payload`,
+    [
+      report.report_id,
+      report.location_id,
+      report.report_date,
+      report.updated_at,
+      JSON.stringify(report),
+    ]
   );
 }
 

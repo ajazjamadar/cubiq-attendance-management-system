@@ -19,6 +19,7 @@ import {
   ChevronRight,
   Sliders,
   UserCog,
+  UserRound,
 } from 'lucide-react';
 import { logoutAction } from '@/app/actions/auth';
 import { AuthSession } from '@/types';
@@ -36,6 +37,8 @@ export default function AppShell({ session, children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isAdmin = session.role === 'ADMIN';
+  const isEmployee = session.role === 'EMPLOYEE';
+  const homeHref = isAdmin ? '/admin' : isEmployee ? '/employee' : '/supervisor';
 
   const adminLinks = [
     { href: '/admin', label: 'Overview', icon: Boxes },
@@ -55,7 +58,12 @@ export default function AppShell({ session, children }: AppShellProps) {
     { href: '/supervisor/history', label: 'Attendance History', icon: FileSpreadsheet },
   ];
 
-  const navLinks = isAdmin ? adminLinks : supervisorLinks;
+  const employeeLinks = [{ href: '/employee', label: 'My attendance', icon: UserRound }];
+  const navLinks = isAdmin
+    ? adminLinks
+    : session.role === 'EMPLOYEE'
+    ? employeeLinks
+    : supervisorLinks;
   const activeLink =
     navLinks.find((l) => l.href === pathname) ||
     (pathname === '/account'
@@ -70,6 +78,8 @@ export default function AppShell({ session, children }: AppShellProps) {
         { href: '/admin/locations', label: 'Sites', icon: MapPin },
         { href: '/admin/employees', label: 'Staff', icon: Users },
       ]
+    : session.role === 'EMPLOYEE'
+    ? [{ href: '/employee', label: 'My data', icon: UserRound }]
     : [
         { href: '/supervisor', label: 'Today', icon: CalendarCheck },
         { href: '/supervisor/employees', label: 'Staff', icon: Users },
@@ -88,7 +98,7 @@ export default function AppShell({ session, children }: AppShellProps) {
       {/* Brand Header */}
       <div className="h-16 px-4 flex items-center justify-between border-b border-storm-200 dark:border-white/[0.08] shrink-0">
         <Link
-          href={isAdmin ? '/admin' : '/supervisor'}
+          href={homeHref}
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-2.5 rounded-xl py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D]"
         >
@@ -161,7 +171,7 @@ export default function AppShell({ session, children }: AppShellProps) {
         </div>
 
         <div className="pt-3 border-t border-storm-200 dark:border-white/[0.08] space-y-2">
-          <OnboardingModal session={session} />
+          {!isEmployee && <OnboardingModal session={session} />}
           <Link
             href="/account"
             onClick={() => setMobileOpen(false)}
@@ -245,7 +255,7 @@ export default function AppShell({ session, children }: AppShellProps) {
             </button>
 
             <Link
-              href={isAdmin ? '/admin' : '/supervisor'}
+              href={homeHref}
               className="flex lg:hidden items-center gap-2 shrink-0"
             >
               <BrandMark variant="auto" size={30} className="h-7 w-7" />
@@ -255,7 +265,9 @@ export default function AppShell({ session, children }: AppShellProps) {
             </Link>
 
             <div className="hidden lg:flex items-center gap-2 text-xs font-medium text-storm-600 dark:text-[#A3AAB7]">
-              <span>{isAdmin ? 'Admin Console' : 'Field Portal'}</span>
+              <span>
+                {isAdmin ? 'Admin Console' : session.role === 'EMPLOYEE' ? 'Employee Portal' : 'Field Portal'}
+              </span>
               <ChevronRight className="w-3.5 h-3.5 text-storm-400" />
               <span className="font-semibold text-storm-900 dark:text-[#F4F5F7]">
                 {activeLink.label}

@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'SUPERVISOR';
+export type UserRole = 'ADMIN' | 'SUPERVISOR' | 'EMPLOYEE';
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'CHECKED_IN' | 'LATE' | 'HALF_DAY';
 
@@ -19,6 +19,7 @@ export interface User {
   username: string;
   password_hash: string;
   status: UserStatus;
+  employee_id?: string;
   created_at?: string;
 }
 
@@ -219,8 +220,21 @@ export interface AuthSession {
   name: string;
   username: string;
   role: UserRole;
+  employee_id?: string;
   assigned_location_id?: string;
   assigned_location_name?: string;
+}
+
+export interface FieldReport {
+  report_id: string;
+  location_id: string;
+  location_name: string;
+  report_date: string;
+  supervisor_id: string;
+  supervisor_name: string;
+  work_done: string;
+  pending_work: string;
+  updated_at: string;
 }
 
 export interface GeoPoint {
@@ -278,6 +292,7 @@ export interface DatabaseBackup {
     employees: number;
     attendance: number;
     supervisorAttendance: number;
+    fieldReports?: number;
   };
   data: {
     users: User[];
@@ -289,5 +304,6 @@ export interface DatabaseBackup {
     holidays?: HolidayRecord[];
     overtimeRequests?: OvertimeRequest[];
     payrollRuns?: FinalizedPayrollRun[];
+    fieldReports?: FieldReport[];
   };
 }

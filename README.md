@@ -87,9 +87,10 @@ sequenceDiagram
 ## ✨ Enterprise Feature Matrix
 
 ### 1. 🛡️ Multi-Role Security & Governance
-- **Executive Admin**: High-level visibility across all sites, active workforce turnout, supervisor credentials administration, site geofence definitions, and payroll configuration.
-- **Field Supervisor**: Site-locked operational portal with instant worker check-in/out, GPS self-check-in, live field shifts, and staff directory.
-- **Session Protection**: HttpOnly signed JWT cookies, stateful session verification, and automatic route-level protection via middleware.
+- **Owner / Admin**: Company-wide view of sites, attendance, supervisor activity, daily field reports, employee management, and payroll configuration.
+- **Field Supervisor**: Access limited to assigned sites; can manage site operations and submit daily completed-work and pending-work updates.
+- **Employee**: Read-only access to their own employee profile and attendance history through an admin-provisioned account.
+- **Session Protection**: HttpOnly signed JWT cookies, active-account verification, role-checked routes and actions, and site-level authorization.
 
 ### 2. 📍 Precision GPS Geofencing (Leaflet & OpenStreetMap)
 - Interactive map picker allows dragging pins or entering coordinates with customizable per-site radius (50m – 500m+).
@@ -166,7 +167,13 @@ npm install
 Create a `.env.local` file in the project root:
 ```env
 # Application Secrets
-JWT_SECRET="cubiq-super-secure-jwt-key-2026-production"
+JWT_SECRET="replace-with-a-unique-random-secret-at-least-32-characters"
+
+# Initial accounts (required only when seeding a new database)
+INITIAL_ADMIN_USERNAME="admin"
+INITIAL_ADMIN_PASSWORD="replace-with-a-unique-password-at-least-12-characters"
+INITIAL_SUPERVISOR_USERNAME="supervisor"
+INITIAL_SUPERVISOR_PASSWORD="replace-with-a-unique-password-at-least-12-characters"
 
 # Database (Optional - defaults to local atomic JSON if omitted)
 # POSTGRES_URL="postgres://user:password@ep-xyz.neon.tech/cubiq_db?sslmode=require"
@@ -191,15 +198,9 @@ npm start
 
 ---
 
-## 🔐 Default Access Credentials
+## Portal Access
 
-| Role | Username / Identifier | Password | Access Scope |
-| :--- | :--- | :--- | :--- |
-| **Executive Admin** | `admin` *(or `Afnan@Cubiq.com` / `mdafnan`)* | `Afnan@Cubiq.com` | Full Administrative & Payroll Control |
-| **Site Supervisor** | `supervisor` | `sup12345` | Site Attendance, Checklist, Workers |
-
-> [!TIP]
-> Custom supervisors can be provisioned instantly from the **Admin > Supervisors** dashboard with auto-generated secure credentials.
+Employee accounts are provisioned by an administrator from the employee directory. Share the generated temporary password securely; it is displayed only once. There are no shared default login credentials.
 
 ---
 
@@ -239,8 +240,8 @@ Returns system status, active database driver, latency, and resource metrics.
 1. Push your repository to GitHub.
 2. In [Vercel Dashboard](https://vercel.com), click **Add New > Project** and import the repository.
 3. In the project dashboard under **Storage**, attach a **Postgres** (or Neon) database.
-4. Add `JWT_SECRET="your-secret-key"` under **Settings > Environment Variables**.
-5. Click **Deploy**. Tables are auto-migrated and seeded on first run!
+4. Add a unique `JWT_SECRET` (at least 32 characters) and the initial admin/supervisor credentials from `.env.example` under **Settings > Environment Variables** before the first database initialization.
+5. Click **Deploy**. Tables are auto-migrated and seeded on first run.
 
 ---
 
