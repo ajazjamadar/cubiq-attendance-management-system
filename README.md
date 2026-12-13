@@ -240,8 +240,10 @@ Returns system status, active database driver, latency, and resource metrics.
 1. Push your repository to GitHub.
 2. In [Vercel Dashboard](https://vercel.com), click **Add New > Project** and import the repository.
 3. In the project dashboard under **Storage**, attach a **Postgres** (or Neon) database.
-4. Add a unique `JWT_SECRET` (at least 32 characters) and the initial admin/supervisor credentials from `.env.example` under **Settings > Environment Variables** before the first database initialization.
+4. Add a unique `JWT_SECRET` (at least 32 characters), `INITIAL_ADMIN_USERNAME`, and `INITIAL_ADMIN_PASSWORD` under **Settings > Environment Variables**. For an empty database, also set `INITIAL_SUPERVISOR_PASSWORD` before the first database initialization.
 5. Click **Deploy**. Tables are auto-migrated and seeded on first run.
+
+For an existing SQL database, setting `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` applies those credentials once to its single admin account on the first application request after deployment. The password is stored as a bcrypt hash, and a database migration marker prevents later deploys from resetting changed credentials. After verifying the admin login, remove `INITIAL_ADMIN_PASSWORD` from Vercel's environment variables.
 
 ---
 

@@ -1,4 +1,5 @@
 import { Pool, PoolClient } from 'pg';
+import bcrypt from 'bcryptjs';
 import {
   User,
   SiteLocation,
@@ -49,6 +50,66 @@ function getPool(): Pool {
   return pool;
 }
 
+async function applyInitialAdminCredentials(): Promise<void> {
+  const password = process.env.INITIAL_ADMIN_PASSWORD;
+  if (!password) return;
+
+  const username = (process.env.INITIAL_ADMIN_USERNAME || 'admin@cubiq.com').trim();
+  if (!username || username.length > 128 || password.length < 12) {
+    throw new Error('Initial admin credentials are invalid; use a username up to 128 characters and a password of at least 12 characters.');
+  }
+
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const migration = await client.query(
+      `INSERT INTO app_migrations (migration_key)
+       VALUES ($1)
+       ON CONFLICT (migration_key) DO NOTHING
+       RETURNING migration_key`,
+      ['bootstrap-admin-credentials-v1']
+    );
+    if (migration.rows.length === 0) {
+      await client.query('COMMIT');
+      return;
+    }
+
+    const admins = await client.query(
+      `SELECT user_id FROM users WHERE role = 'ADMIN' FOR UPDATE`
+    );
+    if (admins.rows.length !== 1) {
+      throw new Error(
+        `Admin credential bootstrap requires exactly one existing admin account; found ${admins.rows.length}.`
+      );
+    }
+
+    const userId = String(admins.rows[0].user_id);
+    const usernameConflict = await client.query(
+      `SELECT user_id FROM users WHERE LOWER(username) = LOWER($1) AND user_id <> $2 LIMIT 1`,
+      [username, userId]
+    );
+    if (usernameConflict.rows.length > 0) {
+      throw new Error('Initial admin username is already assigned to another account.');
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    await client.query(
+      `UPDATE users SET username = $1, password_hash = $2 WHERE user_id = $3`,
+      [username, passwordHash, userId]
+    );
+    await client.query('COMMIT');
+  } catch (error: unknown) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackError: unknown) {
+      console.error('Failed to roll back initial admin credential bootstrap:', rollbackError);
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /**
  * Executes a callback inside a transaction with PostgreSQL Row-Level Security (RLS) session variables.
  */
@@ -94,6 +155,12 @@ export async function initializeSqlTables(): Promise<void> {
     );
   `);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(64);`);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      migration_key VARCHAR(128) PRIMARY KEY,
+      applied_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
 
   await client.query(`
     CREATE TABLE IF NOT EXISTS locations (
@@ -373,6 +440,7 @@ export async function initializeSqlTables(): Promise<void> {
     }
   }
 
+  await applyInitialAdminCredentials();
   initialized = true;
 }
 
