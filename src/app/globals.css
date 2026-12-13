@@ -5,16 +5,48 @@
 @import 'leaflet/dist/leaflet.css';
 
 :root {
-  --foreground-rgb: 15, 23, 42;
-  --background-start-rgb: 248, 250, 252;
-  --background-end-rgb: 255, 255, 255;
+  --foreground-rgb: 23, 26, 32;
+  --background-rgb: 243, 244, 246;
+}
+
+.dark {
+  --foreground-rgb: 243, 244, 246;
+  --background-rgb: 9, 10, 12;
 }
 
 body {
   color: rgb(var(--foreground-rgb));
-  background: #f8fafc;
+  background: rgb(var(--background-rgb));
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   min-height: 100vh;
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-white/80 dark:bg-matte-900/80 backdrop-blur-md border border-storm-200 dark:border-white/[0.09] shadow-[0_6px_24px_-6px_rgba(9,10,12,0.08)] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.6)];
+  }
+
+  .glass-bar {
+    @apply bg-storm-50/85 dark:bg-matte-950/85 backdrop-blur-lg border-storm-200 dark:border-white/[0.08];
+  }
+
+  .glass-modal {
+    @apply bg-white/95 dark:bg-matte-900/95 backdrop-blur-xl border border-storm-200 dark:border-white/[0.12] shadow-2xl;
+  }
+
+  .bg-industrial-grid {
+    background-image:
+      linear-gradient(to right, rgba(98, 107, 122, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(98, 107, 122, 0.06) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+
+  .dark .bg-industrial-grid {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
 }
 
 /* Custom scrollbars */
@@ -26,9 +58,12 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #b0b8c5;
   border-radius: 3px;
 }
+.dark ::-webkit-scrollbar-thumb {
+  background: #2a2f39;
+}
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #ff5a1f;
 }

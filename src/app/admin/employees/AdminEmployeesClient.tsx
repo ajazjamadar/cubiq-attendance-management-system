@@ -179,21 +179,21 @@ export default function AdminEmployeesClient({
     <div className="space-y-4">
       {/* Success Notification */}
       {successMsg && (
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-sm font-medium text-emerald-800 dark:text-emerald-200 flex items-center justify-between shadow-xs">
+        <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-sm font-medium text-emerald-800 dark:text-emerald-200 flex items-center justify-between backdrop-blur-md">
           <div className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <Check className="w-4 h-4 text-emerald-500" />
             <span>{successMsg}</span>
           </div>
           <button onClick={() => setSuccessMsg(null)}>
-            <X className="w-4 h-4 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300" />
+            <X className="w-4 h-4 text-storm-400 hover:text-storm-800 dark:hover:text-white" />
           </button>
         </div>
       )}
 
       {/* Search and Filters Bar with Action Buttons */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-300 dark:border-slate-800 shadow-xs">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 glass-panel p-4 rounded-2xl">
         <div className="relative flex-1 max-w-md">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-storm-400">
             <Search className="w-4 h-4" />
           </div>
           <input
@@ -201,17 +201,17 @@ export default function AdminEmployeesClient({
             placeholder="Search by name, ID, phone, or designation..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl text-storm-900 dark:text-white placeholder:text-storm-400 focus:outline-none focus:ring-2 focus:ring-safety-500"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
+            <Filter className="w-4 h-4 text-storm-400 shrink-0" />
             <select
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
-              className="text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl px-3 py-2 text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
             >
               <option value="ALL">All Work Locations ({employees.length})</option>
               {locations.map((loc) => {
@@ -227,7 +227,7 @@ export default function AdminEmployeesClient({
 
           <button
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold border border-slate-300 dark:border-slate-700 transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-storm-100 dark:bg-matte-800 hover:bg-storm-200 dark:hover:bg-matte-700 text-storm-800 dark:text-storm-200 rounded-xl text-sm font-semibold border border-storm-200 dark:border-white/10 transition"
             title="Export filtered directory to CSV"
           >
             <Download className="w-4 h-4" />
@@ -239,7 +239,7 @@ export default function AdminEmployeesClient({
               setError(null);
               setIsAddModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-xs transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-sm font-semibold shadow-xs transition"
           >
             <Plus className="w-4 h-4" />
             Add Employee
@@ -248,10 +248,10 @@ export default function AdminEmployeesClient({
       </div>
 
       {/* Directory Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="glass-panel rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50/75 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 text-xs font-semibold border-b border-slate-200 dark:border-slate-800">
+            <thead className="bg-storm-100/70 dark:bg-matte-850/80 text-storm-600 dark:text-storm-400 text-xs font-semibold border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-6 py-3.5">Employee ID & Name</th>
                 <th className="px-6 py-3.5">Designation</th>
@@ -261,37 +261,37 @@ export default function AdminEmployeesClient({
                 <th className="px-6 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+            <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-700 dark:text-storm-300">
               {filteredEmployees.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400 dark:text-slate-500 text-sm">
+                  <td colSpan={6} className="px-6 py-12 text-center text-storm-400 dark:text-storm-500 text-sm">
                     No employees matching the selected criteria.
                   </td>
                 </tr>
               ) : (
                 filteredEmployees.map((emp) => (
-                  <tr key={emp.employee_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                  <tr key={emp.employee_id} className="hover:bg-storm-100/50 dark:hover:bg-matte-800/50 transition">
                     <td className="px-6 py-4">
-                      <div className="font-bold text-slate-900 dark:text-white">{emp.name}</div>
-                      <span className="text-[11px] font-mono text-teal-700 dark:text-teal-400 font-semibold bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800/60 px-1.5 py-0.5 rounded">
+                      <div className="font-bold text-storm-900 dark:text-white">{emp.name}</div>
+                      <span className="text-[11px] font-mono text-safety-600 dark:text-safety-400 font-semibold bg-safety-500/10 border border-safety-500/25 px-1.5 py-0.5 rounded">
                         {emp.employee_id}
                       </span>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
-                        <Briefcase className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                      <div className="flex items-center gap-1.5 text-xs text-storm-700 dark:text-storm-300">
+                        <Briefcase className="w-3.5 h-3.5 text-storm-400" />
                         <span>{emp.designation}</span>
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-1.5 text-xs font-mono text-slate-700 dark:text-slate-300">
-                        <Phone className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                      <div className="flex items-center gap-1.5 text-xs font-mono text-storm-700 dark:text-storm-300">
+                        <Phone className="w-3.5 h-3.5 text-storm-400" />
                         <span>{emp.phone}</span>
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-800 dark:text-slate-200">
-                        <MapPin className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                      <div className="flex items-center gap-1.5 text-xs text-storm-800 dark:text-storm-200">
+                        <MapPin className="w-3.5 h-3.5 text-safety-500 shrink-0" />
                         <span>{emp.location_name || emp.location_id}</span>
                       </div>
                     </td>
@@ -299,8 +299,8 @@ export default function AdminEmployeesClient({
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
                           emp.status === 'ACTIVE'
-                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                            : 'bg-storm-100 dark:bg-matte-800 text-storm-600 dark:text-storm-400 border border-storm-200 dark:border-white/10'
                         }`}
                       >
                         {emp.status}
@@ -309,7 +309,7 @@ export default function AdminEmployeesClient({
                     <td className="px-6 py-4 text-right">
                       <button
                         onClick={() => openEditModal(emp)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition border border-slate-300 dark:border-slate-700"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-storm-700 dark:text-storm-200 hover:text-storm-900 dark:hover:text-white hover:bg-storm-100 dark:hover:bg-matte-800 rounded-lg transition border border-storm-200 dark:border-white/10"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                         Edit
@@ -325,16 +325,16 @@ export default function AdminEmployeesClient({
 
       {/* Modal: Add Employee */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-300 dark:border-slate-800 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-                <h3 className="font-bold text-slate-900 dark:text-white text-base">Add New Employee</h3>
+                <Users className="w-5 h-5 text-safety-500" />
+                <h3 className="font-bold text-storm-900 dark:text-white text-base">Add New Employee</h3>
               </div>
               <button
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg"
+                className="text-storm-400 hover:text-storm-800 dark:hover:text-white p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -342,14 +342,14 @@ export default function AdminEmployeesClient({
 
             <form onSubmit={handleAddSubmit} className="space-y-4">
               {error && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
+                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
                   <span>{error}</span>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Full Name *
                 </label>
                 <input
@@ -358,12 +358,12 @@ export default function AdminEmployeesClient({
                   placeholder="e.g. Rahul Sharma"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Phone Number *
                 </label>
                 <input
@@ -372,12 +372,12 @@ export default function AdminEmployeesClient({
                   placeholder="e.g. +91 9876543210"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500 font-mono"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500 font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Designation / Role *
                 </label>
                 <input
@@ -386,18 +386,18 @@ export default function AdminEmployeesClient({
                   placeholder="e.g. Modular Specialist, Carpenter, Electrician"
                   value={designation}
                   onChange={(e) => setDesignation(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Assigned Work Location *
                 </label>
                 <select
                   value={locationId}
                   onChange={(e) => setLocationId(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
                 >
                   <option value="">-- Select Work Site Location --</option>
                   {locations.map((loc) => (
@@ -408,18 +408,18 @@ export default function AdminEmployeesClient({
                 </select>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-storm-200 dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-semibold transition"
+                  className="px-4 py-2 border border-storm-200 dark:border-white/10 hover:bg-storm-100 dark:hover:bg-matte-800 text-storm-700 dark:text-storm-300 rounded-xl text-sm font-semibold transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-xs transition disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-sm font-semibold shadow-xs transition disabled:opacity-50"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                   Register Employee
@@ -432,16 +432,16 @@ export default function AdminEmployeesClient({
 
       {/* Modal: Edit Employee */}
       {editingEmployee && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-300 dark:border-slate-800 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <div className="flex items-center gap-2">
-                <Edit2 className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-                <h3 className="font-bold text-slate-900 dark:text-white text-base">Edit Employee Profile</h3>
+                <Edit2 className="w-5 h-5 text-safety-500" />
+                <h3 className="font-bold text-storm-900 dark:text-white text-base">Edit Employee Profile</h3>
               </div>
               <button
                 onClick={() => setEditingEmployee(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg"
+                className="text-storm-400 hover:text-storm-800 dark:hover:text-white p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -449,26 +449,26 @@ export default function AdminEmployeesClient({
 
             <form onSubmit={handleEditSubmit} className="space-y-4">
               {error && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
+                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
                   <span>{error}</span>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Employee ID
                 </label>
                 <input
                   type="text"
                   disabled
                   value={editingEmployee.employee_id}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-500 dark:text-slate-400 font-mono cursor-not-allowed"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-storm-100 dark:bg-matte-800 border border-storm-200 dark:border-white/10 rounded-lg text-storm-500 dark:text-storm-400 font-mono cursor-not-allowed"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Full Name *
                 </label>
                 <input
@@ -476,12 +476,12 @@ export default function AdminEmployeesClient({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Phone Number *
                 </label>
                 <input
@@ -489,12 +489,12 @@ export default function AdminEmployeesClient({
                   required
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500 font-mono"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500 font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Designation *
                 </label>
                 <input
@@ -502,18 +502,18 @@ export default function AdminEmployeesClient({
                   required
                   value={editDesignation}
                   onChange={(e) => setEditDesignation(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Assigned Work Location *
                 </label>
                 <select
                   value={editLocationId}
                   onChange={(e) => setEditLocationId(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
                 >
                   {locations.map((loc) => (
                     <option key={loc.location_id} value={loc.location_id}>
@@ -524,31 +524,31 @@ export default function AdminEmployeesClient({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Status
                 </label>
                 <select
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value as UserStatus)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-850 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="INACTIVE">INACTIVE</option>
                 </select>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-storm-200 dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setEditingEmployee(null)}
-                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-semibold transition"
+                  className="px-4 py-2 border border-storm-200 dark:border-white/10 hover:bg-storm-100 dark:hover:bg-matte-800 text-storm-700 dark:text-storm-300 rounded-xl text-sm font-semibold transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-xs transition disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-sm font-semibold shadow-xs transition disabled:opacity-50"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                   Save Changes

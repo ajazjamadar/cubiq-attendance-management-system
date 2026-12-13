@@ -3,8 +3,8 @@ import './globals.css';
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#0d9488' },
-    { media: '(prefers-color-scheme: dark)', color: '#020617' },
+    { media: '(prefers-color-scheme: light)', color: '#FF5A1F' },
+    { media: '(prefers-color-scheme: dark)', color: '#090A0C' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -92,7 +92,7 @@ export default function RootLayout({
           crossOrigin=""
         />
       </head>
-      <body className="antialiased text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-950 selection:bg-teal-500 selection:text-white transition-colors duration-200">
+      <body className="antialiased text-storm-900 dark:text-storm-50 bg-storm-50 dark:bg-matte-950 selection:bg-safety-500 selection:text-white transition-colors duration-200">
         {children}
       </body>
     </html>

@@ -78,8 +78,8 @@ export default function MapPicker({
       const siteIcon = L.divIcon({
         className: 'custom-site-marker',
         html: `
-          <div style="background-color: #0f766e; color: white; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 6px rgba(0,0,0,0.3); border: 2px solid white;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <div style="background-color: #111317; color: #FF5A1F; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.4); border: 2px solid #FF5A1F;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
           </div>
         `,
         iconSize: [34, 34],
@@ -90,23 +90,23 @@ export default function MapPicker({
       marker.bindPopup(`<b>${locationName}</b><br/>Allowed Radius: ${radiusMeters}m`);
       siteMarkerRef.current = marker;
 
-      // Geofence Circle
+      // Geofence Circle (Safety Orange)
       const circle = L.circle([initialLat, initialLng], {
         radius: radiusMeters,
-        color: '#0d9488',
-        fillColor: '#14b8a6',
-        fillOpacity: 0.2,
+        color: '#FF5A1F',
+        fillColor: '#FF5A1F',
+        fillOpacity: 0.16,
         weight: 2,
         dashArray: '4, 6',
       }).addTo(map);
       radiusCircleRef.current = circle;
 
-      // If user current location provided, show blue dot
+      // If user current location provided, show matte black/white beacon dot
       if (userLocation) {
         const userIcon = L.divIcon({
           className: 'user-location-marker',
           html: `
-            <div style="background-color: #2563eb; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35); border: 2px solid white;"></div>
+            <div style="background-color: #10b981; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.35); border: 2px solid white;"></div>
           `,
           iconSize: [16, 16],
           iconAnchor: [8, 8],
@@ -157,7 +157,7 @@ export default function MapPicker({
         const userIcon = L.divIcon({
           className: 'user-location-marker',
           html: `
-            <div style="background-color: #2563eb; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35); border: 2px solid white;"></div>
+            <div style="background-color: #10b981; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.35); border: 2px solid white;"></div>
           `,
           iconSize: [16, 16],
           iconAnchor: [8, 8],
@@ -175,7 +175,7 @@ export default function MapPicker({
     <div className="relative">
       <div ref={mapContainerRef} className={className} />
       {isInteractive && (
-        <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm text-xs font-medium text-slate-700 px-2.5 py-1 rounded shadow pointer-events-none z-[1000] border border-slate-200">
+        <div className="absolute top-2 right-2 bg-matte-900/85 backdrop-blur-md text-xs font-medium text-white px-2.5 py-1 rounded-lg shadow pointer-events-none z-[1000] border border-white/15">
           Click map to set site center coordinates
         </div>
       )}

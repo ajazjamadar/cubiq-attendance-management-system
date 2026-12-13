@@ -29,8 +29,7 @@ import {
   Loader2,
   RefreshCw,
   LogOut,
-  Sparkles,
-  Wifi,
+  LocateFixed,
   WifiOff,
   Search,
   X,
@@ -39,7 +38,7 @@ import {
 const MapPicker = dynamic(() => import('@/components/MapPicker'), {
   ssr: false,
   loading: () => (
-    <div className="h-64 w-full bg-slate-100 animate-pulse rounded-xl flex items-center justify-center text-xs text-slate-400">
+    <div className="h-64 w-full bg-storm-100 dark:bg-matte-850 animate-pulse rounded-xl flex items-center justify-center text-xs text-storm-400">
       Loading Site Geofence Map...
     </div>
   ),
@@ -347,14 +346,14 @@ export default function SupervisorAttendanceClient({
     <div className="space-y-6">
       {/* Offline Alert Banner */}
       {!isOnline && (
-        <div className="p-4 bg-amber-500/10 border-2 border-amber-500/60 rounded-2xl text-amber-900 dark:text-amber-200 flex items-center justify-between text-xs font-semibold">
+        <div className="p-4 bg-safety-500/12 border border-safety-500/40 rounded-2xl text-storm-900 dark:text-storm-100 flex items-center justify-between text-xs font-semibold backdrop-blur-md">
           <div className="flex items-center gap-2">
-            <WifiOff className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <WifiOff className="w-5 h-5 text-safety-500 shrink-0" />
             <span>
               Device is currently offline. Reconnect to internet before submitting check-ins to ensure GPS verification syncs properly.
             </span>
           </div>
-          <span className="bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider">
+          <span className="bg-safety-500 text-white px-2.5 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider">
             Offline
           </span>
         </div>
@@ -363,22 +362,22 @@ export default function SupervisorAttendanceClient({
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`p-4 rounded-2xl border flex items-start justify-between shadow-xs transition ${
+          className={`p-4 rounded-2xl border backdrop-blur-md flex items-start justify-between shadow-xs transition ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-              : 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
+              : 'bg-red-500/10 border-red-500/30 text-red-900 dark:text-red-200'
           }`}
         >
           <div className="flex items-start gap-3">
             {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+              <CheckCircle2 className="w-5 h-5 text-emerald-500 mt-0.5 shrink-0" />
             ) : (
-              <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
+              <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
             )}
             <div>
               <p className="font-bold text-sm">{feedback.message}</p>
               {feedback.details && (
-                <p className="text-xs mt-1 text-slate-600 dark:text-slate-300 leading-relaxed font-mono">
+                <p className="text-xs mt-1 text-storm-600 dark:text-storm-300 leading-relaxed font-mono">
                   {feedback.details}
                 </p>
               )}
@@ -386,20 +385,21 @@ export default function SupervisorAttendanceClient({
           </div>
           <button
             onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-sm font-bold ml-2"
+            className="text-storm-400 hover:text-storm-900 dark:hover:text-white p-1 rounded-lg ml-2 transition"
+            aria-label="Dismiss feedback"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Header Info & Location Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-storm-200 dark:border-white/[0.08]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-storm-900 dark:text-white">
             Supervisor Field Portal
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-sm text-storm-600 dark:text-storm-400 mt-1">
             Site-based attendance with real-time GPS geofence verification.
           </p>
         </div>
@@ -407,28 +407,28 @@ export default function SupervisorAttendanceClient({
         <div className="flex flex-wrap items-center gap-3">
           {/* Live Shift Clock */}
           {currentTime && (
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-800/80 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200 shadow-2xs">
-              <Clock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 animate-pulse" />
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-white/80 dark:bg-matte-900/80 backdrop-blur-md rounded-xl border border-storm-200 dark:border-white/10 text-xs font-mono text-storm-800 dark:text-storm-200 shadow-2xs">
+              <Clock className="w-3.5 h-3.5 text-safety-500 animate-pulse" />
               <span>
                 {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
               </span>
-              <span className="text-[10px] text-slate-400 dark:text-slate-500 hidden sm:inline">
+              <span className="text-[10px] text-storm-400 dark:text-storm-500 hidden sm:inline">
                 ({currentTime.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })})
               </span>
             </div>
           )}
 
-          {/* Location Picker (useful if supervisor manages multiple or admin previewing) */}
+          {/* Location Picker */}
           {allLocations.length > 1 && (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase">Site:</span>
+              <span className="text-xs text-storm-500 dark:text-storm-400 font-semibold uppercase">Site:</span>
               <select
                 value={currentLocation?.location_id || ''}
                 onChange={(e) => {
                   const found = allLocations.find((l) => l.location_id === e.target.value);
                   if (found) setCurrentLocation(found);
                 }}
-                className="text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-800 dark:text-white shadow-xs focus:ring-2 focus:ring-teal-500"
+                className="text-xs font-semibold bg-white/80 dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl px-3 py-2 text-storm-900 dark:text-white shadow-2xs focus:ring-2 focus:ring-safety-500 focus:outline-none"
               >
                 {allLocations.map((loc) => (
                   <option key={loc.location_id} value={loc.location_id}>
@@ -443,20 +443,20 @@ export default function SupervisorAttendanceClient({
 
       {/* Geofence Status & GPS Monitor Bar */}
       {currentLocation ? (
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-xs space-y-4">
+        <div className="glass-panel p-5 rounded-2xl space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                <MapPin className="w-5 h-5 text-safety-500" />
+                <h2 className="text-lg font-bold text-storm-900 dark:text-white">
                   {currentLocation.location_name}
                 </h2>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{currentLocation.address}</p>
-              <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300 mt-2 font-mono">
+              <p className="text-xs text-storm-500 dark:text-storm-400 mt-0.5">{currentLocation.address}</p>
+              <div className="flex items-center gap-3 text-xs text-storm-600 dark:text-storm-300 mt-2 font-mono">
                 <span>Site Center: {currentLocation.latitude}, {currentLocation.longitude}</span>
                 <span>•</span>
-                <span className="font-semibold text-teal-700 dark:text-teal-400">
+                <span className="font-semibold text-safety-600 dark:text-safety-400">
                   Allowed Radius: {currentLocation.radius}m
                 </span>
               </div>
@@ -468,8 +468,8 @@ export default function SupervisorAttendanceClient({
                 <div
                   className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border ${
                     isWithinGeofence
-                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                      : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800'
+                      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/30'
                   }`}
                 >
                   <span
@@ -482,27 +482,26 @@ export default function SupervisorAttendanceClient({
                     : `Outside Allowed Radius (${distanceToSite}m / ${currentLocation.radius}m allowed)`}
                 </div>
               ) : (
-                <div className="text-xs text-slate-400 dark:text-slate-500">GPS location acquiring...</div>
+                <div className="text-xs text-storm-400 dark:text-storm-500">GPS location acquiring...</div>
               )}
 
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => getGpsPosition()}
                   disabled={gpsLoading}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 transition"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-storm-700 dark:text-storm-200 hover:text-storm-900 dark:hover:text-white bg-storm-100 dark:bg-matte-800 hover:bg-storm-200 dark:hover:bg-matte-700 px-2.5 py-1.5 rounded-lg border border-storm-200 dark:border-white/10 transition"
                 >
                   <RefreshCw className={`w-3 h-3 ${gpsLoading ? 'animate-spin' : ''}`} />
                   Refresh GPS
                 </button>
 
-                {/* Simulation Button for Testing */}
                 <button
                   onClick={handleSimulateAtSite}
                   title="Snap GPS to site coordinates for demo testing"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:text-teal-800 dark:hover:text-teal-200 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 px-2.5 py-1 rounded-md border border-teal-200 dark:border-teal-800 transition"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-safety-600 dark:text-safety-400 bg-safety-500/12 hover:bg-safety-500/20 px-2.5 py-1.5 rounded-lg border border-safety-500/30 transition"
                 >
-                  <Sparkles className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-                  Simulate At Site (Demo)
+                  <LocateFixed className="w-3.5 h-3.5 text-safety-500" />
+                  Simulate At Site
                 </button>
               </div>
             </div>
@@ -516,12 +515,12 @@ export default function SupervisorAttendanceClient({
               radiusMeters={currentLocation.radius}
               locationName={currentLocation.location_name}
               userLocation={userCoords}
-              className="h-56 w-full rounded-xl border border-slate-300 dark:border-slate-700"
+              className="h-56 w-full rounded-xl border border-storm-200 dark:border-white/10"
             />
           </div>
         </div>
       ) : (
-        <div className="p-8 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl text-amber-900 dark:text-amber-200 text-sm">
+        <div className="p-8 bg-safety-500/10 border border-safety-500/30 rounded-2xl text-storm-900 dark:text-storm-100 text-sm">
           No work location is currently assigned to your account. Please ask an Admin to assign you to a site location.
         </div>
       )}
@@ -529,32 +528,32 @@ export default function SupervisorAttendanceClient({
       {/* Grid: Supervisor Self Attendance Card & Site Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Supervisor Self Attendance */}
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="glass-panel p-5 rounded-2xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
             <div className="flex items-center gap-2">
-              <UserCheck className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-              <h3 className="font-bold text-slate-900 dark:text-white text-sm">My Supervisor Attendance</h3>
+              <UserCheck className="w-5 h-5 text-safety-500" />
+              <h3 className="font-bold text-storm-900 dark:text-white text-sm">My Supervisor Attendance</h3>
             </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-storm-400 dark:text-storm-500">
               Today
             </span>
           </div>
 
           <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">Supervisor Name:</div>
-            <div className="text-sm font-bold text-slate-800 dark:text-white">{session.name}</div>
+            <div className="text-xs text-storm-500 dark:text-storm-400">Supervisor Name:</div>
+            <div className="text-sm font-bold text-storm-900 dark:text-white">{session.name}</div>
           </div>
 
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2 text-xs">
+          <div className="p-3 bg-storm-100/80 dark:bg-matte-850/90 border border-storm-200 dark:border-white/[0.08] rounded-xl space-y-2 text-xs">
             <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Check-In:</span>
-              <span className="font-mono font-semibold text-slate-900 dark:text-white">
+              <span className="text-storm-500 dark:text-storm-400">Check-In:</span>
+              <span className="font-mono font-semibold text-storm-900 dark:text-white">
                 {mySupervisorRecord ? mySupervisorRecord.check_in : 'Not Checked In'}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Check-Out:</span>
-              <span className="font-mono font-semibold text-slate-900 dark:text-white">
+              <span className="text-storm-500 dark:text-storm-400">Check-Out:</span>
+              <span className="font-mono font-semibold text-storm-900 dark:text-white">
                 {mySupervisorRecord && mySupervisorRecord.check_out !== '-'
                   ? mySupervisorRecord.check_out
                   : 'Pending'}
@@ -567,7 +566,7 @@ export default function SupervisorAttendanceClient({
             <button
               onClick={handleSupervisorCheckIn}
               disabled={actionLoading === 'supervisor-in'}
-              className="w-full py-2.5 px-4 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full py-2.5 px-4 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {actionLoading === 'supervisor-in' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -580,58 +579,59 @@ export default function SupervisorAttendanceClient({
             <button
               onClick={handleSupervisorCheckOut}
               disabled={actionLoading === 'supervisor-out'}
-              className="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full py-2.5 px-4 bg-matte-900 hover:bg-matte-800 dark:bg-matte-800 dark:hover:bg-matte-700 text-white border border-white/10 rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {actionLoading === 'supervisor-out' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4 text-safety-400" />
               )}
               Mark My Check-Out
             </button>
           ) : (
-            <div className="text-center py-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-bold text-emerald-800 dark:text-emerald-300">
-              ✓ Shift Completed for Today
+            <div className="flex items-center justify-center gap-1.5 py-2.5 bg-emerald-500/12 border border-emerald-500/30 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+              <span>Shift Completed for Today</span>
             </div>
           )}
         </div>
 
         {/* Site Stats */}
-        <div className="md:col-span-2 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+        <div className="md:col-span-2 glass-panel p-5 rounded-2xl flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Site Attendance Stats</h3>
+                <Users className="w-5 h-5 text-safety-500" />
+                <h3 className="font-bold text-storm-900 dark:text-white text-sm">Site Attendance Stats</h3>
               </div>
-              <span className="text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-2.5 py-0.5 rounded-full">
+              <span className="text-xs font-bold text-safety-600 dark:text-safety-400 bg-safety-500/12 border border-safety-500/25 px-2.5 py-0.5 rounded-full">
                 {currentLocation?.location_name || 'Site'}
               </span>
             </div>
 
             <div className="grid grid-cols-3 gap-4 mt-4">
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-800 text-center">
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium block">Total Assigned</span>
-                <span className="text-2xl font-bold text-slate-900 dark:text-white mt-1 block">
+              <div className="p-4 bg-storm-100/80 dark:bg-matte-850/90 rounded-xl border border-storm-200 dark:border-white/[0.08] text-center">
+                <span className="text-xs text-storm-500 dark:text-storm-400 font-medium block">Total Assigned</span>
+                <span className="text-2xl font-extrabold text-storm-900 dark:text-white mt-1 block">
                   {initialEmployees.length}
                 </span>
               </div>
-              <div className="p-4 bg-emerald-50/50 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800 text-center">
+              <div className="p-4 bg-emerald-500/10 rounded-xl border border-emerald-500/25 text-center">
                 <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium block">Marked Present</span>
-                <span className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1 block">{presentCount}</span>
+                <span className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 mt-1 block">{presentCount}</span>
               </div>
-              <div className="p-4 bg-amber-50/50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800 text-center">
-                <span className="text-xs text-amber-700 dark:text-amber-400 font-medium block">Pending Check-In</span>
-                <span className="text-2xl font-bold text-amber-700 dark:text-amber-300 mt-1 block">
+              <div className="p-4 bg-safety-500/10 rounded-xl border border-safety-500/25 text-center">
+                <span className="text-xs text-safety-700 dark:text-safety-400 font-medium block">Pending Check-In</span>
+                <span className="text-2xl font-extrabold text-safety-600 dark:text-safety-400 mt-1 block">
                   {Math.max(0, initialEmployees.length - presentCount)}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="mt-4 p-3 bg-teal-50/50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 rounded-xl text-xs text-teal-900 dark:text-teal-200 flex items-center justify-between">
+          <div className="mt-4 p-3 bg-storm-100/80 dark:bg-matte-850/90 border border-storm-200 dark:border-white/[0.08] rounded-xl text-xs text-storm-700 dark:text-storm-300 flex items-center justify-between">
             <span>Only employees within the site radius ({currentLocation?.radius}m) can be checked in.</span>
-            <span className="font-bold font-mono">
+            <span className="font-bold font-mono text-safety-600 dark:text-safety-400">
               Turnout: {initialEmployees.length > 0 ? Math.round((presentCount / initialEmployees.length) * 100) : 0}%
             </span>
           </div>
@@ -639,67 +639,67 @@ export default function SupervisorAttendanceClient({
       </div>
 
       {/* Employees Attendance List */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      <div className="glass-panel rounded-2xl overflow-hidden">
+        <div className="p-5 border-b border-storm-200 dark:border-white/[0.08] flex items-center justify-between">
           <div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-base">Employee Attendance Checklist</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h3 className="font-bold text-storm-900 dark:text-white text-base">Employee Attendance Checklist</h3>
+            <p className="text-xs text-storm-500 dark:text-storm-400">
               Mark 1-tap GPS verified Check-In and Check-Out for employees on site today.
             </p>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+          <span className="text-xs text-storm-600 dark:text-storm-300 font-semibold">
             {presentCount} of {initialEmployees.length} Present
           </span>
         </div>
 
         {/* Search & Filter Toolbar */}
-        <div className="p-3 bg-slate-50/75 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-3 bg-storm-100/60 dark:bg-matte-850/70 border-b border-storm-200 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-storm-400" />
             <input
               type="text"
               placeholder="Search worker by name, ID, phone..."
               value={employeeSearch}
               onChange={(e) => setEmployeeSearch(e.target.value)}
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-matte-900 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white placeholder-storm-400 focus:outline-none focus:ring-2 focus:ring-safety-500"
             />
             {employeeSearch && (
               <button
                 onClick={() => setEmployeeSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-storm-400 hover:text-storm-700 dark:hover:text-white"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-lg">
+          <div className="flex items-center gap-1.5 bg-storm-200/70 dark:bg-matte-900/80 p-1 rounded-xl border border-storm-200 dark:border-white/[0.06]">
             <button
               onClick={() => setEmployeeStatusFilter('ALL')}
-              className={`px-2.5 py-1 text-xs rounded-md font-medium transition ${
+              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition ${
                 employeeStatusFilter === 'ALL'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-white dark:bg-matte-800 text-storm-900 dark:text-white shadow-xs font-semibold'
+                  : 'text-storm-600 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
               }`}
             >
               All ({initialEmployees.length})
             </button>
             <button
               onClick={() => setEmployeeStatusFilter('PRESENT')}
-              className={`px-2.5 py-1 text-xs rounded-md font-medium transition ${
+              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition ${
                 employeeStatusFilter === 'PRESENT'
-                  ? 'bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-300 shadow-xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-teal-600'
+                  ? 'bg-white dark:bg-matte-800 text-emerald-600 dark:text-emerald-400 shadow-xs font-semibold'
+                  : 'text-storm-600 dark:text-storm-400 hover:text-emerald-600'
               }`}
             >
               Present ({presentCount})
             </button>
             <button
               onClick={() => setEmployeeStatusFilter('PENDING')}
-              className={`px-2.5 py-1 text-xs rounded-md font-medium transition ${
+              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition ${
                 employeeStatusFilter === 'PENDING'
-                  ? 'bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300 shadow-xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-amber-600'
+                  ? 'bg-white dark:bg-matte-800 text-safety-600 dark:text-safety-400 shadow-xs font-semibold'
+                  : 'text-storm-600 dark:text-storm-400 hover:text-safety-500'
               }`}
             >
               Pending ({Math.max(0, initialEmployees.length - presentCount)})
@@ -709,7 +709,7 @@ export default function SupervisorAttendanceClient({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50/75 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 text-xs font-semibold border-b border-slate-200 dark:border-slate-800">
+            <thead className="bg-storm-100/70 dark:bg-matte-850/80 text-storm-600 dark:text-storm-400 text-xs font-semibold border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-6 py-3.5">Employee Details</th>
                 <th className="px-6 py-3.5">Contact</th>
@@ -718,10 +718,10 @@ export default function SupervisorAttendanceClient({
                 <th className="px-6 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+            <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-700 dark:text-storm-300">
               {filteredEmployees.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-slate-400 dark:text-slate-500 text-sm">
+                  <td colSpan={5} className="px-6 py-12 text-center text-storm-400 dark:text-storm-500 text-sm">
                     {employeeSearch || employeeStatusFilter !== 'ALL'
                       ? 'No employees match your search or filter criteria.'
                       : initialEmployees.length === 0
@@ -737,35 +737,35 @@ export default function SupervisorAttendanceClient({
                   const isLoading = actionLoading === emp.employee_id || (record && actionLoading === record.attendance_id);
 
                   return (
-                    <tr key={emp.employee_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition">
+                    <tr key={emp.employee_id} className="hover:bg-storm-100/50 dark:hover:bg-matte-800/50 transition">
                       <td className="px-6 py-4">
-                        <div className="font-bold text-slate-900 dark:text-white">{emp.name}</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{emp.designation}</div>
-                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                        <div className="font-bold text-storm-900 dark:text-white">{emp.name}</div>
+                        <div className="text-xs text-storm-500 dark:text-storm-400">{emp.designation}</div>
+                        <span className="text-[10px] font-mono text-storm-400 dark:text-storm-500">
                           {emp.employee_id}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-xs font-mono text-slate-600 dark:text-slate-400">
+                      <td className="px-6 py-4 text-xs font-mono text-storm-600 dark:text-storm-400">
                         {emp.phone}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {isCheckedIn ? (
-                          <div className="flex items-center gap-1.5 text-xs font-mono text-teal-700 dark:text-teal-400 font-semibold">
-                            <Clock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                          <div className="flex items-center gap-1.5 text-xs font-mono text-safety-600 dark:text-safety-400 font-semibold">
+                            <Clock className="w-3.5 h-3.5 text-safety-500" />
                             {record.check_in}
                           </div>
                         ) : (
-                          <span className="text-xs text-slate-400 dark:text-slate-500 italic">Not Marked</span>
+                          <span className="text-xs text-storm-400 dark:text-storm-500 italic">Not Marked</span>
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {isCheckedOut ? (
-                          <div className="flex items-center gap-1.5 text-xs font-mono text-slate-700 dark:text-slate-300">
-                            <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                          <div className="flex items-center gap-1.5 text-xs font-mono text-storm-700 dark:text-storm-300">
+                            <Clock className="w-3.5 h-3.5 text-storm-400 dark:text-storm-500" />
                             {record.check_out}
                           </div>
                         ) : (
-                          <span className="text-xs text-slate-400 dark:text-slate-500">-</span>
+                          <span className="text-xs text-storm-400 dark:text-storm-500">-</span>
                         )}
                       </td>
                       <td className="px-6 py-4 text-right">
@@ -773,7 +773,7 @@ export default function SupervisorAttendanceClient({
                           <button
                             onClick={() => handleEmployeeCheckIn(emp)}
                             disabled={isLoading}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-safety-500 hover:bg-safety-600 text-white rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
                           >
                             {isLoading ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -786,17 +786,17 @@ export default function SupervisorAttendanceClient({
                           <button
                             onClick={() => handleEmployeeCheckOut(record.attendance_id, emp.name)}
                             disabled={isLoading}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-matte-900 hover:bg-matte-800 dark:bg-matte-800 dark:hover:bg-matte-700 text-white border border-white/10 rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
                           >
                             {isLoading ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <LogOut className="w-3.5 h-3.5" />
+                              <LogOut className="w-3.5 h-3.5 text-safety-400" />
                             )}
                             Check-Out
                           </button>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-storm-100 dark:bg-matte-800 text-storm-700 dark:text-storm-300 border border-storm-200 dark:border-white/10">
                             Completed
                           </span>
                         )}
