@@ -17,6 +17,7 @@ import {
 import { logoutAction } from '@/app/actions/auth';
 import { AuthSession } from '@/types';
 import ThemeToggle from '@/components/ThemeToggle';
+import InstallAppButton from '@/components/InstallAppButton';
 
 interface NavbarProps {
   session: AuthSession;
@@ -96,6 +97,12 @@ export default function Navbar({ session }: NavbarProps) {
 
           {/* User Profile & Actions */}
           <div className="flex items-center gap-3">
+            {/* System Status Pill */}
+            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Live Geofence
+            </div>
+
             <div className="hidden sm:flex flex-col text-right">
               <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{session.name}</span>
               <div className="flex items-center justify-end gap-1.5">
@@ -115,6 +122,9 @@ export default function Navbar({ session }: NavbarProps) {
                 )}
               </div>
             </div>
+
+            {/* Download / Install App Option */}
+            <InstallAppButton />
 
             {/* Dark Mode Theme Toggle */}
             <ThemeToggle />

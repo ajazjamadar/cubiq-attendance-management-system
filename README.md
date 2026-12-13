@@ -1,93 +1,254 @@
-# CUBIQ Attendance Management System
+# 🏢 CUBIQ Attendance Management System
+### *Enterprise Geofenced Workforce & Attendance Management Platform*
 
-A lightweight, production-ready, mobile-responsive attendance management web application for **CUBIQ Interior & Modular** with **Dual SQL & Google Sheets Database Architecture**, built with **Next.js 14**, **Leaflet + OpenStreetMap**, and **GPS Geofencing**.
-
-![Database](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20Neon%20%7C%20Google%20Sheets-blue?style=for-the-badge)
-![Deployment](https://img.shields.io/badge/Hosting-Vercel%201--Click-black?style=for-the-badge)
-![Security](https://img.shields.io/badge/Security-JWT%20%2B%20Bcrypt-purple?style=for-the-badge)
-
----
-
-## 🌟 Database Storage Options
-
-CUBIQ Attendance includes a multi-driver database architecture that works anywhere with zero friction:
-
-1. **SQL Database (PostgreSQL / Neon / Vercel Postgres)**:
-   - Recommended for production and Vercel hosting.
-   - Automatically connects when `POSTGRES_URL` or `DATABASE_URL` is set.
-   - **Auto-creates relational tables** (`users`, `locations`, `employees`, `attendance`, `supervisor_attendance`) and runs auto-seeding.
-2. **Immediate Local Persistent Storage (`data/cubic_database.json`)**:
-   - Zero setup for local development and testing.
-   - Every single check-in, check-out, user registration, location creation, or employee edit is **immediately saved to disk**.
-   - Data persists across server restarts and terminal reboots.
-3. **Google Sheets as Database**:
-   - Persists rows directly to 5 Google Sheets tabs via Google Sheets API v4.
+[![Next.js 14](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=for-the-badge&logo=next.js)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org)
+[![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com)
+[![Database](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20Neon%20%7C%20Sheets-0052CC?style=for-the-badge&logo=postgresql)](https://neon.tech)
+[![PWA Ready](https://img.shields.io/badge/PWA-Installable-5A0FC8?style=for-the-badge&logo=pwa)](https://web.dev/progressive-web-apps/)
+[![Security](https://img.shields.io/badge/Security-A%2B%20Headers%20%2B%20JWT-success?style=for-the-badge)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers)
 
 ---
 
-## 🚀 Easy Hosting on Vercel (1-Click SQL Database)
+## 🌟 Executive Summary
 
-Hosting on Vercel with a production SQL database takes under 2 minutes:
+**CUBIQ Attendance Management System** is a production-grade, multi-tenant workforce intelligence platform engineered for **CUBIQ Interior & Modular**. Designed specifically to bridge executive project governance with real-world field operations, CUBIQ eliminates time theft and buddy punching through **strict GPS geofencing**, automated **payroll computation**, **real-time field clock synchronization**, and resilient **dual-database architecture**.
 
-1. Push this project to GitHub.
-2. Go to [Vercel](https://vercel.com) and click **Add New > Project**, then import this repository.
-3. In your Vercel project dashboard:
-   - Click the **Storage** tab at the top.
-   - Select **Postgres** (or Neon / Supabase).
-   - Click **Create & Connect to Project**.
-   - Vercel will automatically inject `POSTGRES_URL` into your environment variables!
-4. Add `JWT_SECRET="any-secure-random-key"` to your Environment Variables.
-5. Click **Deploy**.
-6. When the application boots on Vercel, it automatically creates all SQL tables and seeds the default admin account.
+Whether managing high-rise commercial renovations or distributed modular assembly sites, CUBIQ delivers 1-tap mobile attendance, supervisor audit logs, and automated salary calculation with zero operational friction.
 
 ---
 
-## 🏃‍♂️ Running Locally
+## 🏗️ System Architecture
 
-1. **Install dependencies**:
-   ```bash
-   npm install
-   ```
+```mermaid
+flowchart TD
+    subgraph ClientLayer["Client & Field Layer (PWA)"]
+        A1["Desktop Executive Portal\n(Admin Dashboard)"]
+        A2["Mobile Field Supervisor Portal\n(Offline-Resilient PWA)"]
+        A3["GPS Geolocation Engine\n(Hardware Sensor API)"]
+    end
 
-2. **Start the app**:
-   ```bash
-   npm run dev
-   # or
-   npm run build && npm start
-   ```
+    subgraph SecurityLayer["Security & Gateway Layer"]
+        B1["Next.js 14 Reverse Proxy & Middleware"]
+        B2["HTTP Security Headers\n(HSTS, CSP, X-Frame, Referrer)"]
+        B3["JWT Session Token (HttpOnly Cookie)"]
+        B4["Bcrypt Password Hashing"]
+    end
 
-3. Open **[http://localhost:3000](http://localhost:3000)**.
+    subgraph CoreEngine["Business Logic Engine"]
+        C1["Haversine GPS Geofence Validator\n(Radius <= Assigned Range)"]
+        C2["Automated Payroll & Salary Engine\n(Hours, Leaves, Half-days, Net Pay)"]
+        C3["Health & Diagnostic API\n(/api/health)"]
+        C4["CSV Data Exporter & Report Streamer"]
+    end
 
-### Default Admin Credentials:
-- **Admin**: `admin` (or `mdafnan` / `Afnan@Cubiq.com`) / `Afnan@Cubiq.com`
-- **Supervisor (Salman)**: `supervisor` / `sup12345`
+    subgraph DataLayer["Storage Abstraction Layer"]
+        D1[("Neon / Vercel PostgreSQL\n(Production Relational)")]
+        D2[("Local Atomic JSON Store\n(Zero-Config Dev)")]
+        D3[("Google Sheets API v4\n(Enterprise Backup)")]
+    end
+
+    ClientLayer --> SecurityLayer
+    SecurityLayer --> CoreEngine
+    CoreEngine --> DataLayer
+```
 
 ---
 
-## 📐 GPS Geofencing Validation
+## 🔄 Geofence Verification Workflow
 
-Before any employee or supervisor can mark attendance:
-1. Browser Geolocation captures exact `(latitude, longitude)`.
-2. Haversine distance is calculated between user coordinates and assigned site center:
-   $$\text{distance} = 2 R \arcsin\left(\sqrt{\sin^2(\Delta\text{lat}/2) + \cos(\text{lat}_1)\cos(\text{lat}_2)\sin^2(\Delta\text{lon}/2)}\right)$$
-3. If distance $\le$ site allowed radius (e.g. 100m): check-in is recorded.
-4. If distance $>$ site allowed radius: blocked with: *"You are not within your assigned work location. Distance is Xm (Allowed radius: Ym)."*
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Sup as Field Supervisor
+    participant App as CUBIQ PWA Client
+    participant GPS as Device Geolocation API
+    participant Server as Next.js Server Action
+    participant DB as Database Engine
+
+    Sup->>App: Tap "Check-In Worker"
+    App->>GPS: Request High-Accuracy Coordinates
+    GPS-->>App: Return (Latitude, Longitude)
+    App->>Server: Submit { workerId, siteId, lat, lng }
+    Server->>Server: Calculate Haversine Distance (d)
+    alt d <= Site Geofence Radius (e.g. 100m)
+        Server->>DB: Record Check-In with Timestamp & Location
+        DB-->>Server: OK
+        Server-->>App: 200 Success: Verified Inside Perimeter
+        App-->>Sup: Green Checkmark & Shift Timer Active
+    else d > Site Geofence Radius
+        Server-->>App: 403 Forbidden: Distance Xm Exceeds Ym Allowed
+        App-->>Sup: Red Warning: Out of Geofence Boundary
+    end
+```
 
 ---
 
-## 🗄️ SQL Tables Schema
+## ✨ Enterprise Feature Matrix
 
-### `users`
-`user_id VARCHAR PK, name VARCHAR, role VARCHAR, username VARCHAR UNIQUE, password_hash TEXT, status VARCHAR, created_at TIMESTAMP`
+### 1. 🛡️ Multi-Role Security & Governance
+- **Executive Admin**: High-level visibility across all sites, active workforce turnout, supervisor credentials administration, site geofence definitions, and payroll configuration.
+- **Field Supervisor**: Site-locked operational portal with instant worker check-in/out, GPS self-check-in, live field shifts, and staff directory.
+- **Session Protection**: HttpOnly signed JWT cookies, stateful session verification, and automatic route-level protection via middleware.
 
-### `locations`
-`location_id VARCHAR PK, location_name VARCHAR, address TEXT, latitude DOUBLE, longitude DOUBLE, radius DOUBLE, supervisor_id VARCHAR, status VARCHAR`
+### 2. 📍 Precision GPS Geofencing (Leaflet & OpenStreetMap)
+- Interactive map picker allows dragging pins or entering coordinates with customizable per-site radius (50m – 500m+).
+- Real-time client distance telemetry calculates proximity to work sites in meters before allowing check-in actions.
+- Built-in GPS simulator for developer testing and demonstration environments.
 
-### `employees`
-`employee_id VARCHAR PK, name VARCHAR, phone VARCHAR, designation VARCHAR, location_id VARCHAR, status VARCHAR, created_at TIMESTAMP`
+### 3. 💰 Automated Payroll & Salary Calculation Engine
+- Integrated in the Admin Dashboard with customized parameters:
+  - **Base Monthly Pay** & automatic pro-rated daily/hourly conversion.
+  - **Hours Worked** automatically calculated from verified check-in and check-out timestamps.
+  - **Automatic Leave Detection**: Detects missing check-in dates within working month.
+  - **Automatic Half-Day Detection**: Auto-flags shifts below required threshold (e.g., < 4 hours).
+  - **Net Salary Calculation**: Comprehensive breakdown of deductions, overtime allowances, and payable amounts.
 
-### `attendance`
-`attendance_id VARCHAR PK, employee_id VARCHAR, name VARCHAR, date VARCHAR, check_in VARCHAR, check_out VARCHAR, latitude DOUBLE, longitude DOUBLE, status VARCHAR, location_name VARCHAR`
+### 4. 📴 PWA & Offline Resilience
+- Native Web App Manifest (`manifest.ts`) supporting desktop and mobile installation as a standalone app.
+- Real-time network detection (`navigator.onLine`) warns supervisors if cellular connectivity drops before submitting attendance.
+- Live synchronous digital clock (`HH:MM:SS AM/PM`) for precise shift auditing.
 
-### `supervisor_attendance`
-`attendance_id VARCHAR PK, supervisor_id VARCHAR, name VARCHAR, date VARCHAR, check_in VARCHAR, check_out VARCHAR, latitude DOUBLE, longitude DOUBLE, location_name VARCHAR`
+### 5. 🔍 Instant Search & Multi-format CSV Reporting
+- Instant search filters across:
+  - **Sites Directory**: Filter by site name, address, or assigned supervisor.
+  - **Supervisors**: Filter by name, username, or active status.
+  - **Employees Checklist**: Filter by worker name, designation, phone, or badge ID.
+- **1-Click CSV Exports**:
+  - Full Attendance Logs (with timestamped hours worked, coordinates, and status).
+  - Site Directory CSV (coordinates, geofence radius, supervisor).
+  - Supervisor Directory CSV (status, user ID, assigned site).
+  - Employee Master CSV.
+
+### 6. 🎨 High-Contrast Light & Dark Mode
+- WCAG AA compliant theme switching with persistent localStorage memory.
+- Fine-tuned text contrast: slate-700/800 against slate-100/white, slate-200/300 against slate-900.
+- Clean high-contrast card borders (`border-slate-300 dark:border-slate-800`).
+
+### 7. 🩺 Diagnostic Healthcheck & Observability API
+- Endpoint: `GET /api/health`
+- Provides real-time metrics including database driver, connection latency, total active sites, supervisor count, worker count, geofencing status, and system uptime.
+
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend Framework** | [Next.js 14](https://nextjs.org) (App Router, Server Components & Server Actions) |
+| **Language** | [TypeScript 5](https://www.typescriptlang.org/) (Strict Mode) |
+| **Styling & Design** | [Tailwind CSS 3.4](https://tailwindcss.com), [Lucide React](https://lucide.dev) Icons |
+| **Maps & Geolocation** | [Leaflet](https://leafletjs.com/), [React Leaflet](https://react-leaflet.js.org/), OpenStreetMap |
+| **Database Storage** | Multi-driver: PostgreSQL ([Neon](https://neon.tech)), Google Sheets API v4, Local JSON |
+| **Authentication** | [Jose](https://github.com/panva/jose) (JWT), [Bcryptjs](https://github.com/dcodeIO/bcrypt.js) |
+| **Deployment** | [Vercel](https://vercel.com) / Docker Container Ready |
+
+---
+
+## 🚀 Quick Start Guide
+
+### Prerequisites
+- **Node.js**: v18.18.0 or higher
+- **npm** or **yarn** / **pnpm**
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/ajazjamadar/cubiq-attendance-management-system.git
+cd "cubiq-attendance-management-system"
+```
+
+### 2. Install Dependencies
+```bash
+npm install
+```
+
+### 3. Configure Environment Variables
+Create a `.env.local` file in the project root:
+```env
+# Application Secrets
+JWT_SECRET="cubiq-super-secure-jwt-key-2026-production"
+
+# Database (Optional - defaults to local atomic JSON if omitted)
+# POSTGRES_URL="postgres://user:password@ep-xyz.neon.tech/cubiq_db?sslmode=require"
+
+# Google Sheets Driver (Optional)
+# GOOGLE_SHEETS_SPREADSHEET_ID="your_spreadsheet_id"
+# GOOGLE_SERVICE_ACCOUNT_EMAIL="your-service-account@iam.gserviceaccount.com"
+# GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."
+```
+
+### 4. Launch the Development Server
+```bash
+npm run dev
+```
+Open **[http://localhost:3000](http://localhost:3000)** in your browser.
+
+### 5. Production Build
+```bash
+npm run build
+npm start
+```
+
+---
+
+## 🔐 Default Access Credentials
+
+| Role | Username / Identifier | Password | Access Scope |
+| :--- | :--- | :--- | :--- |
+| **Executive Admin** | `admin` *(or `Afnan@Cubiq.com` / `mdafnan`)* | `Afnan@Cubiq.com` | Full Administrative & Payroll Control |
+| **Site Supervisor** | `supervisor` | `sup12345` | Site Attendance, Checklist, Workers |
+
+> [!TIP]
+> Custom supervisors can be provisioned instantly from the **Admin > Supervisors** dashboard with auto-generated secure credentials.
+
+---
+
+## 📊 Diagnostic API Specification
+
+### `GET /api/health`
+Returns system status, active database driver, latency, and resource metrics.
+
+**Sample Response (`200 OK`)**:
+```json
+{
+  "status": "healthy",
+  "version": "1.0.0",
+  "timestamp": "2026-10-06T12:00:00.000Z",
+  "database": {
+    "driver": "POSTGRESQL",
+    "status": "connected",
+    "latency_ms": 14
+  },
+  "geofencing": {
+    "engine": "Haversine Spherical",
+    "status": "active"
+  },
+  "metrics": {
+    "locations_count": 2,
+    "supervisors_count": 2,
+    "employees_count": 6
+  },
+  "uptime_seconds": 1284.52
+}
+```
+
+---
+
+## 🚢 1-Click Deployment to Vercel
+
+1. Push your repository to GitHub.
+2. In [Vercel Dashboard](https://vercel.com), click **Add New > Project** and import the repository.
+3. In the project dashboard under **Storage**, attach a **Postgres** (or Neon) database.
+4. Add `JWT_SECRET="your-secret-key"` under **Settings > Environment Variables**.
+5. Click **Deploy**. Tables are auto-migrated and seeded on first run!
+
+---
+
+## 👨‍💻 Engineering & Development
+
+**Build and Developed by MD Ejazuddin Jamadar | Software & Platform Engineer**
+
+For enterprise support, feature additions, or custom architecture integrations, contact the development team.
+
+---
+*Copyright © 2026 CUBIQ Interior & Modular. All rights reserved.*

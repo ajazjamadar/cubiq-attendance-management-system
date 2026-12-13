@@ -21,6 +21,7 @@ import {
   Cpu,
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
+import InstallAppButton from '@/components/InstallAppButton';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -83,6 +84,7 @@ export default function LoginPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <InstallAppButton />
           <ThemeToggle />
         </div>
       </header>

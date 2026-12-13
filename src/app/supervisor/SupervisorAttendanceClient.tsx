@@ -30,6 +30,10 @@ import {
   RefreshCw,
   LogOut,
   Sparkles,
+  Wifi,
+  WifiOff,
+  Search,
+  X,
 } from 'lucide-react';
 
 const MapPicker = dynamic(() => import('@/components/MapPicker'), {
@@ -105,6 +109,29 @@ export default function SupervisorAttendanceClient({
       );
     });
   };
+
+  // Online / Offline & Real-time Clock state
+  const [isOnline, setIsOnline] = useState(true);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<'ALL' | 'PRESENT' | 'PENDING'>('ALL');
+
+  useEffect(() => {
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    setCurrentTime(new Date());
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      clearInterval(timer);
+    };
+  }, []);
 
   // Initial GPS fetch on load
   useEffect(() => {
@@ -301,8 +328,38 @@ export default function SupervisorAttendanceClient({
     todayAttendance.some((r) => r.employee_id === emp.employee_id)
   ).length;
 
+  const filteredEmployees = initialEmployees.filter((emp) => {
+    const isCheckedIn = todayAttendance.some((r) => r.employee_id === emp.employee_id);
+    if (employeeStatusFilter === 'PRESENT' && !isCheckedIn) return false;
+    if (employeeStatusFilter === 'PENDING' && isCheckedIn) return false;
+
+    if (!employeeSearch.trim()) return true;
+    const q = employeeSearch.toLowerCase();
+    return (
+      emp.name.toLowerCase().includes(q) ||
+      emp.designation.toLowerCase().includes(q) ||
+      emp.phone.toLowerCase().includes(q) ||
+      emp.employee_id.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-6">
+      {/* Offline Alert Banner */}
+      {!isOnline && (
+        <div className="p-4 bg-amber-500/10 border-2 border-amber-500/60 rounded-2xl text-amber-900 dark:text-amber-200 flex items-center justify-between text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              Device is currently offline. Reconnect to internet before submitting check-ins to ensure GPS verification syncs properly.
+            </span>
+          </div>
+          <span className="bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider">
+            Offline
+          </span>
+        </div>
+      )}
+
       {/* Feedback Banner */}
       {feedback && (
         <div
@@ -347,26 +404,41 @@ export default function SupervisorAttendanceClient({
           </p>
         </div>
 
-        {/* Location Picker (useful if supervisor manages multiple or admin previewing) */}
-        {allLocations.length > 1 && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase">Site:</span>
-            <select
-              value={currentLocation?.location_id || ''}
-              onChange={(e) => {
-                const found = allLocations.find((l) => l.location_id === e.target.value);
-                if (found) setCurrentLocation(found);
-              }}
-              className="text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-800 dark:text-white shadow-xs focus:ring-2 focus:ring-teal-500"
-            >
-              {allLocations.map((loc) => (
-                <option key={loc.location_id} value={loc.location_id}>
-                  {loc.location_name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Live Shift Clock */}
+          {currentTime && (
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-800/80 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200 shadow-2xs">
+              <Clock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 animate-pulse" />
+              <span>
+                {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-500 hidden sm:inline">
+                ({currentTime.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })})
+              </span>
+            </div>
+          )}
+
+          {/* Location Picker (useful if supervisor manages multiple or admin previewing) */}
+          {allLocations.length > 1 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase">Site:</span>
+              <select
+                value={currentLocation?.location_id || ''}
+                onChange={(e) => {
+                  const found = allLocations.find((l) => l.location_id === e.target.value);
+                  if (found) setCurrentLocation(found);
+                }}
+                className="text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-800 dark:text-white shadow-xs focus:ring-2 focus:ring-teal-500"
+              >
+                {allLocations.map((loc) => (
+                  <option key={loc.location_id} value={loc.location_id}>
+                    {loc.location_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Geofence Status & GPS Monitor Bar */}
@@ -575,9 +647,64 @@ export default function SupervisorAttendanceClient({
               Mark 1-tap GPS verified Check-In and Check-Out for employees on site today.
             </p>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
+          <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
             {presentCount} of {initialEmployees.length} Present
           </span>
+        </div>
+
+        {/* Search & Filter Toolbar */}
+        <div className="p-3 bg-slate-50/75 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search worker by name, ID, phone..."
+              value={employeeSearch}
+              onChange={(e) => setEmployeeSearch(e.target.value)}
+              className="w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
+            {employeeSearch && (
+              <button
+                onClick={() => setEmployeeSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-lg">
+            <button
+              onClick={() => setEmployeeStatusFilter('ALL')}
+              className={`px-2.5 py-1 text-xs rounded-md font-medium transition ${
+                employeeStatusFilter === 'ALL'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              All ({initialEmployees.length})
+            </button>
+            <button
+              onClick={() => setEmployeeStatusFilter('PRESENT')}
+              className={`px-2.5 py-1 text-xs rounded-md font-medium transition ${
+                employeeStatusFilter === 'PRESENT'
+                  ? 'bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-300 shadow-xs font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-teal-600'
+              }`}
+            >
+              Present ({presentCount})
+            </button>
+            <button
+              onClick={() => setEmployeeStatusFilter('PENDING')}
+              className={`px-2.5 py-1 text-xs rounded-md font-medium transition ${
+                employeeStatusFilter === 'PENDING'
+                  ? 'bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300 shadow-xs font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-amber-600'
+              }`}
+            >
+              Pending ({Math.max(0, initialEmployees.length - presentCount)})
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -592,18 +719,18 @@ export default function SupervisorAttendanceClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {initialEmployees.length === 0 ? (
+              {filteredEmployees.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center text-slate-400 dark:text-slate-500 text-sm">
-                    No employees registered under this location yet. Go to{' '}
-                    <a href="/supervisor/employees" className="text-teal-600 dark:text-teal-400 font-bold underline">
-                      Site Employees
-                    </a>{' '}
-                    to add workers.
+                    {employeeSearch || employeeStatusFilter !== 'ALL'
+                      ? 'No employees match your search or filter criteria.'
+                      : initialEmployees.length === 0
+                      ? 'No employees registered under this location yet.'
+                      : 'No employees found.'}
                   </td>
                 </tr>
               ) : (
-                initialEmployees.map((emp) => {
+                filteredEmployees.map((emp) => {
                   const record = todayAttendance.find((r) => r.employee_id === emp.employee_id);
                   const isCheckedIn = !!record;
                   const isCheckedOut = isCheckedIn && record.check_out && record.check_out !== '-';

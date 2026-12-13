@@ -15,6 +15,8 @@ import {
   UserCheck,
   Eye,
   Loader2,
+  Search,
+  Download,
 } from 'lucide-react';
 
 // Dynamic import to avoid SSR issues with Leaflet
@@ -36,6 +38,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
   const [locations, setLocations] = useState<SiteLocation[]>(initialLocations);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedLocationForMap, setSelectedLocationForMap] = useState<SiteLocation | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
 
   // Form State
   const [locationName, setLocationName] = useState('');
@@ -120,6 +123,42 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
     }
   };
 
+  const filteredLocations = locations.filter((loc) => {
+    if (!searchTerm.trim()) return true;
+    const q = searchTerm.toLowerCase();
+    const sup = supervisors.find((s) => s.user_id === loc.supervisor_id);
+    return (
+      loc.location_name.toLowerCase().includes(q) ||
+      loc.address.toLowerCase().includes(q) ||
+      (loc.location_id && loc.location_id.toLowerCase().includes(q)) ||
+      (sup && sup.name.toLowerCase().includes(q))
+    );
+  });
+
+  const handleExportCSV = () => {
+    const headers = ['Location ID', 'Location Name', 'Address', 'Latitude', 'Longitude', 'Geofence Radius (m)', 'Assigned Supervisor'];
+    const rows = filteredLocations.map((loc) => {
+      const sup = supervisors.find((s) => s.user_id === loc.supervisor_id);
+      return [
+        `"${loc.location_id}"`,
+        `"${loc.location_name.replace(/"/g, '""')}"`,
+        `"${loc.address.replace(/"/g, '""')}"`,
+        loc.latitude,
+        loc.longitude,
+        loc.radius,
+        `"${(sup ? sup.name : 'Unassigned').replace(/"/g, '""')}"`,
+      ].join(',');
+    });
+    const csvContent = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cubiq-site-locations-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       {successMsg && (
@@ -135,21 +174,52 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
       )}
 
       {/* Action Toolbar */}
-      <div className="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-300 dark:border-slate-800 shadow-xs transition-colors">
-        <div className="text-sm text-slate-600 dark:text-slate-300">
-          Showing <span className="font-bold text-slate-900 dark:text-white">{locations.length}</span> site
-          locations
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-300 dark:border-slate-800 shadow-xs transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search site name, address, supervisor..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            Showing <span className="font-bold text-slate-900 dark:text-white">{filteredLocations.length}</span> of {locations.length} sites
+          </div>
         </div>
-        <button
-          onClick={() => {
-            setError(null);
-            setIsModalOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-semibold shadow-xs transition"
-        >
-          <Plus className="w-4 h-4" />
-          Add Site Location
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleExportCSV}
+            disabled={filteredLocations.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold shadow-xs transition border border-slate-300 dark:border-slate-700 disabled:opacity-50"
+            title="Download CSV report of sites"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export Sites CSV
+          </button>
+          <button
+            onClick={() => {
+              setError(null);
+              setIsModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-xs transition"
+          >
+            <Plus className="w-4 h-4" />
+            Add Site Location
+          </button>
+        </div>
       </div>
 
       {/* Locations Table */}
@@ -166,14 +236,14 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {locations.length === 0 ? (
+              {filteredLocations.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-10 text-center text-slate-400 dark:text-slate-500 text-sm">
-                    No site locations found. Click "Add Site Location" to create one.
+                    {searchTerm ? 'No site locations match your search query.' : 'No site locations found. Click "Add Site Location" to create one.'}
                   </td>
                 </tr>
               ) : (
-                locations.map((loc) => (
+                filteredLocations.map((loc) => (
                   <tr key={loc.location_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
                     <td className="px-6 py-4">
                       <div className="font-bold text-slate-900 dark:text-white">{loc.location_name}</div>
