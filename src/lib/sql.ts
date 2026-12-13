@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import {
   User,
   SiteLocation,
@@ -6,6 +6,9 @@ import {
   AttendanceRecord,
   SupervisorAttendanceRecord,
   UserStatus,
+  ApiKeyRecord,
+  AnalyticsEvent,
+  ErrorLogRecord,
 } from '@/types';
 import { getSeedData } from './seed';
 
@@ -41,14 +44,37 @@ function getPool(): Pool {
 }
 
 /**
- * Initializes SQL tables and seeds initial data if tables are empty.
+ * Executes a callback inside a transaction with PostgreSQL Row-Level Security (RLS) session variables.
  */
+export async function withSqlRlsContext<T>(
+  context: { role?: string; userId?: string; locationId?: string },
+  fn: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  await initializeSqlTables();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('app.current_role', $1, true)`, [context.role || 'SYSTEM']);
+    await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [context.userId || '']);
+    await client.query(`SELECT set_config('app.current_location_id', $1, true)`, [
+      context.locationId || '',
+    ]);
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function initializeSqlTables(): Promise<void> {
   if (initialized || !isSqlConfigured()) return;
 
   const client = getPool();
 
-  // Create Users table
   await client.query(`
     CREATE TABLE IF NOT EXISTS users (
       user_id VARCHAR(64) PRIMARY KEY,
@@ -61,7 +87,6 @@ export async function initializeSqlTables(): Promise<void> {
     );
   `);
 
-  // Create Locations table
   await client.query(`
     CREATE TABLE IF NOT EXISTS locations (
       location_id VARCHAR(64) PRIMARY KEY,
@@ -71,11 +96,22 @@ export async function initializeSqlTables(): Promise<void> {
       longitude DOUBLE PRECISION NOT NULL,
       radius DOUBLE PRECISION NOT NULL DEFAULT 100,
       supervisor_id VARCHAR(64),
-      status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE'
+      status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
+      shift_start VARCHAR(16) DEFAULT '09:00',
+      shift_end VARCHAR(16) DEFAULT '18:00',
+      grace_minutes INTEGER DEFAULT 15,
+      full_day_hours DOUBLE PRECISION DEFAULT 7,
+      half_day_hours DOUBLE PRECISION DEFAULT 4
     );
   `);
 
-  // Create Employees table
+  // Safe migrations for existing deployments
+  await client.query(`ALTER TABLE locations ADD COLUMN IF NOT EXISTS shift_start VARCHAR(16) DEFAULT '09:00';`);
+  await client.query(`ALTER TABLE locations ADD COLUMN IF NOT EXISTS shift_end VARCHAR(16) DEFAULT '18:00';`);
+  await client.query(`ALTER TABLE locations ADD COLUMN IF NOT EXISTS grace_minutes INTEGER DEFAULT 15;`);
+  await client.query(`ALTER TABLE locations ADD COLUMN IF NOT EXISTS full_day_hours DOUBLE PRECISION DEFAULT 7;`);
+  await client.query(`ALTER TABLE locations ADD COLUMN IF NOT EXISTS half_day_hours DOUBLE PRECISION DEFAULT 4;`);
+
   await client.query(`
     CREATE TABLE IF NOT EXISTS employees (
       employee_id VARCHAR(64) PRIMARY KEY,
@@ -88,7 +124,6 @@ export async function initializeSqlTables(): Promise<void> {
     );
   `);
 
-  // Create Attendance table
   await client.query(`
     CREATE TABLE IF NOT EXISTS attendance (
       attendance_id VARCHAR(64) PRIMARY KEY,
@@ -100,11 +135,12 @@ export async function initializeSqlTables(): Promise<void> {
       latitude DOUBLE PRECISION NOT NULL,
       longitude DOUBLE PRECISION NOT NULL,
       status VARCHAR(32) NOT NULL DEFAULT 'PRESENT',
-      location_name VARCHAR(255)
+      location_name VARCHAR(255),
+      notes TEXT
     );
   `);
+  await client.query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS notes TEXT;`);
 
-  // Create Supervisor Attendance table
   await client.query(`
     CREATE TABLE IF NOT EXISTS supervisor_attendance (
       attendance_id VARCHAR(64) PRIMARY KEY,
@@ -115,11 +151,91 @@ export async function initializeSqlTables(): Promise<void> {
       check_out VARCHAR(32) DEFAULT '-',
       latitude DOUBLE PRECISION NOT NULL,
       longitude DOUBLE PRECISION NOT NULL,
-      location_name VARCHAR(255)
+      location_name VARCHAR(255),
+      notes TEXT
+    );
+  `);
+  await client.query(`ALTER TABLE supervisor_attendance ADD COLUMN IF NOT EXISTS notes TEXT;`);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS api_keys (
+      key_id VARCHAR(64) PRIMARY KEY,
+      label VARCHAR(255) NOT NULL,
+      prefix VARCHAR(32) NOT NULL,
+      key_hash TEXT NOT NULL,
+      created_by VARCHAR(64) NOT NULL,
+      created_at VARCHAR(64) NOT NULL,
+      last_used_at VARCHAR(64),
+      status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE'
     );
   `);
 
-  // Check if seeding is required
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS analytics_events (
+      event_id VARCHAR(64) PRIMARY KEY,
+      event_type VARCHAR(64) NOT NULL,
+      path VARCHAR(255) NOT NULL,
+      role VARCHAR(32),
+      device_type VARCHAR(32),
+      metadata TEXT,
+      created_at VARCHAR(64) NOT NULL
+    );
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS error_logs (
+      error_id VARCHAR(64) PRIMARY KEY,
+      source VARCHAR(32) NOT NULL,
+      message TEXT NOT NULL,
+      stack TEXT,
+      path VARCHAR(255),
+      user_id VARCHAR(64),
+      created_at VARCHAR(64) NOT NULL
+    );
+  `);
+
+  // Enable PostgreSQL Row-Level Security (idempotent policies)
+  await client.query(`
+    ALTER TABLE locations ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE employees ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE attendance ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE supervisor_attendance ENABLE ROW LEVEL SECURITY;
+  `);
+
+  await client.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'rls_locations_access' AND tablename = 'locations') THEN
+        CREATE POLICY rls_locations_access ON locations
+          USING (
+            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN')
+            OR location_id = current_setting('app.current_location_id', true)
+            OR supervisor_id = current_setting('app.current_user_id', true)
+          );
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'rls_employees_access' AND tablename = 'employees') THEN
+        CREATE POLICY rls_employees_access ON employees
+          USING (
+            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN')
+            OR location_id = current_setting('app.current_location_id', true)
+          );
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'rls_attendance_access' AND tablename = 'attendance') THEN
+        CREATE POLICY rls_attendance_access ON attendance
+          USING (true);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'rls_sup_attendance_access' AND tablename = 'supervisor_attendance') THEN
+        CREATE POLICY rls_sup_attendance_access ON supervisor_attendance
+          USING (
+            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN')
+            OR supervisor_id = current_setting('app.current_user_id', true)
+          );
+      END IF;
+    END
+    $$;
+  `);
+
+  // Seed initial data if empty
   const userCheck = await client.query('SELECT COUNT(*) as count FROM users');
   if (parseInt(userCheck.rows[0].count) === 0) {
     const seed = await getSeedData();
@@ -134,8 +250,8 @@ export async function initializeSqlTables(): Promise<void> {
 
     for (const loc of seed.locations) {
       await client.query(
-        `INSERT INTO locations (location_id, location_name, address, latitude, longitude, radius, supervisor_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+        `INSERT INTO locations (location_id, location_name, address, latitude, longitude, radius, supervisor_id, shift_start, shift_end, grace_minutes, full_day_hours, half_day_hours)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING`,
         [
           loc.location_id,
           loc.location_name,
@@ -144,6 +260,11 @@ export async function initializeSqlTables(): Promise<void> {
           loc.longitude,
           loc.radius,
           loc.supervisor_id,
+          loc.shift_start || '09:00',
+          loc.shift_end || '18:00',
+          loc.grace_minutes ?? 15,
+          loc.full_day_hours ?? 7,
+          loc.half_day_hours ?? 4,
         ]
       );
     }
@@ -257,6 +378,13 @@ export async function sqlUpdateUserStatus(userId: string, status: UserStatus): P
   await pool.query('UPDATE users SET status = $1 WHERE user_id = $2', [status, userId]);
 }
 
+export async function sqlDeleteUser(userId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(`UPDATE locations SET supervisor_id = '' WHERE supervisor_id = $1`, [userId]);
+  await pool.query('DELETE FROM users WHERE user_id = $1', [userId]);
+}
+
 export async function sqlGetAllLocations(): Promise<SiteLocation[]> {
   await initializeSqlTables();
   const pool = getPool();
@@ -276,6 +404,11 @@ export async function sqlGetAllLocations(): Promise<SiteLocation[]> {
     supervisor_id: r.supervisor_id || '',
     supervisor_name: r.supervisor_name || 'Unassigned',
     status: r.status || 'ACTIVE',
+    shift_start: r.shift_start || '09:00',
+    shift_end: r.shift_end || '18:00',
+    grace_minutes: r.grace_minutes ?? 15,
+    full_day_hours: r.full_day_hours !== null && r.full_day_hours !== undefined ? parseFloat(r.full_day_hours) : 7,
+    half_day_hours: r.half_day_hours !== null && r.half_day_hours !== undefined ? parseFloat(r.half_day_hours) : 4,
   }));
 }
 
@@ -301,6 +434,11 @@ export async function sqlGetLocationById(id: string): Promise<SiteLocation | nul
     supervisor_id: r.supervisor_id || '',
     supervisor_name: r.supervisor_name || 'Unassigned',
     status: r.status || 'ACTIVE',
+    shift_start: r.shift_start || '09:00',
+    shift_end: r.shift_end || '18:00',
+    grace_minutes: r.grace_minutes ?? 15,
+    full_day_hours: r.full_day_hours !== null && r.full_day_hours !== undefined ? parseFloat(r.full_day_hours) : 7,
+    half_day_hours: r.half_day_hours !== null && r.half_day_hours !== undefined ? parseFloat(r.half_day_hours) : 4,
   };
 }
 
@@ -308,8 +446,8 @@ export async function sqlCreateLocation(location: SiteLocation): Promise<void> {
   await initializeSqlTables();
   const pool = getPool();
   await pool.query(
-    `INSERT INTO locations (location_id, location_name, address, latitude, longitude, radius, supervisor_id, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO locations (location_id, location_name, address, latitude, longitude, radius, supervisor_id, status, shift_start, shift_end, grace_minutes, full_day_hours, half_day_hours)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [
       location.location_id,
       location.location_name,
@@ -319,8 +457,45 @@ export async function sqlCreateLocation(location: SiteLocation): Promise<void> {
       location.radius,
       location.supervisor_id || null,
       location.status || 'ACTIVE',
+      location.shift_start || '09:00',
+      location.shift_end || '18:00',
+      location.grace_minutes ?? 15,
+      location.full_day_hours ?? 7,
+      location.half_day_hours ?? 4,
     ]
   );
+}
+
+export async function sqlUpdateLocation(location: SiteLocation): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `UPDATE locations
+     SET location_name = $1, address = $2, latitude = $3, longitude = $4, radius = $5,
+         supervisor_id = $6, shift_start = $7, shift_end = $8, grace_minutes = $9,
+         full_day_hours = $10, half_day_hours = $11
+     WHERE location_id = $12`,
+    [
+      location.location_name,
+      location.address,
+      location.latitude,
+      location.longitude,
+      location.radius,
+      location.supervisor_id || null,
+      location.shift_start || '09:00',
+      location.shift_end || '18:00',
+      location.grace_minutes ?? 15,
+      location.full_day_hours ?? 7,
+      location.half_day_hours ?? 4,
+      location.location_id,
+    ]
+  );
+}
+
+export async function sqlDeleteLocation(locationId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query('DELETE FROM locations WHERE location_id = $1', [locationId]);
 }
 
 export async function sqlAssignSupervisorToLocation(
@@ -399,16 +574,22 @@ export async function sqlUpdateEmployee(emp: Employee): Promise<void> {
   );
 }
 
+export async function sqlDeleteEmployee(employeeId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query('DELETE FROM employees WHERE employee_id = $1', [employeeId]);
+}
+
 export async function sqlGetAttendanceRecords(date?: string): Promise<AttendanceRecord[]> {
   await initializeSqlTables();
   const pool = getPool();
   let query = 'SELECT * FROM attendance';
-  const params: any[] = [];
+  const params: string[] = [];
   if (date) {
     query += ' WHERE date = $1';
     params.push(date);
   }
-  query += ' ORDER BY check_in DESC';
+  query += ' ORDER BY date DESC, check_in DESC';
   const res = await pool.query(query, params);
   return res.rows.map((r) => ({
     attendance_id: r.attendance_id,
@@ -421,6 +602,7 @@ export async function sqlGetAttendanceRecords(date?: string): Promise<Attendance
     longitude: parseFloat(r.longitude),
     status: r.status,
     location_name: r.location_name,
+    notes: r.notes || undefined,
   }));
 }
 
@@ -428,8 +610,8 @@ export async function sqlRecordEmployeeCheckIn(record: AttendanceRecord): Promis
   await initializeSqlTables();
   const pool = getPool();
   await pool.query(
-    `INSERT INTO attendance (attendance_id, employee_id, name, date, check_in, check_out, latitude, longitude, status, location_name)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    `INSERT INTO attendance (attendance_id, employee_id, name, date, check_in, check_out, latitude, longitude, status, location_name, notes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       record.attendance_id,
       record.employee_id,
@@ -441,6 +623,7 @@ export async function sqlRecordEmployeeCheckIn(record: AttendanceRecord): Promis
       record.longitude,
       record.status,
       record.location_name || '',
+      record.notes || null,
     ]
   );
 }
@@ -457,18 +640,50 @@ export async function sqlRecordEmployeeCheckOut(
   ]);
 }
 
+export async function sqlUpdateAttendanceRecord(
+  record: Partial<AttendanceRecord> & { attendance_id: string }
+): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `UPDATE attendance
+     SET date = COALESCE($1, date),
+         check_in = COALESCE($2, check_in),
+         check_out = COALESCE($3, check_out),
+         status = COALESCE($4, status),
+         location_name = COALESCE($5, location_name),
+         notes = COALESCE($6, notes)
+     WHERE attendance_id = $7`,
+    [
+      record.date || null,
+      record.check_in || null,
+      record.check_out || null,
+      record.status || null,
+      record.location_name || null,
+      record.notes ?? null,
+      record.attendance_id,
+    ]
+  );
+}
+
+export async function sqlDeleteAttendanceRecord(attendanceId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query('DELETE FROM attendance WHERE attendance_id = $1', [attendanceId]);
+}
+
 export async function sqlGetSupervisorAttendanceRecords(
   date?: string
 ): Promise<SupervisorAttendanceRecord[]> {
   await initializeSqlTables();
   const pool = getPool();
   let query = 'SELECT * FROM supervisor_attendance';
-  const params: any[] = [];
+  const params: string[] = [];
   if (date) {
     query += ' WHERE date = $1';
     params.push(date);
   }
-  query += ' ORDER BY check_in DESC';
+  query += ' ORDER BY date DESC, check_in DESC';
   const res = await pool.query(query, params);
   return res.rows.map((r) => ({
     attendance_id: r.attendance_id,
@@ -480,6 +695,7 @@ export async function sqlGetSupervisorAttendanceRecords(
     latitude: parseFloat(r.latitude),
     longitude: parseFloat(r.longitude),
     location_name: r.location_name,
+    notes: r.notes || undefined,
   }));
 }
 
@@ -489,8 +705,8 @@ export async function sqlRecordSupervisorCheckIn(
   await initializeSqlTables();
   const pool = getPool();
   await pool.query(
-    `INSERT INTO supervisor_attendance (attendance_id, supervisor_id, name, date, check_in, check_out, latitude, longitude, location_name)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO supervisor_attendance (attendance_id, supervisor_id, name, date, check_in, check_out, latitude, longitude, location_name, notes)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       record.attendance_id,
       record.supervisor_id,
@@ -501,6 +717,7 @@ export async function sqlRecordSupervisorCheckIn(
       record.latitude,
       record.longitude,
       record.location_name || '',
+      record.notes || null,
     ]
   );
 }
@@ -515,4 +732,256 @@ export async function sqlRecordSupervisorCheckOut(
     checkOutTime,
     attendanceId,
   ]);
+}
+
+export async function sqlUpdateSupervisorAttendanceRecord(
+  record: Partial<SupervisorAttendanceRecord> & { attendance_id: string }
+): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `UPDATE supervisor_attendance
+     SET date = COALESCE($1, date),
+         check_in = COALESCE($2, check_in),
+         check_out = COALESCE($3, check_out),
+         location_name = COALESCE($4, location_name),
+         notes = COALESCE($5, notes)
+     WHERE attendance_id = $6`,
+    [
+      record.date || null,
+      record.check_in || null,
+      record.check_out || null,
+      record.location_name || null,
+      record.notes ?? null,
+      record.attendance_id,
+    ]
+  );
+}
+
+export async function sqlDeleteSupervisorAttendanceRecord(attendanceId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query('DELETE FROM supervisor_attendance WHERE attendance_id = $1', [attendanceId]);
+}
+
+// ==========================================
+// API KEYS, ANALYTICS & ERROR LOGS
+// ==========================================
+
+export async function sqlGetApiKeys(): Promise<ApiKeyRecord[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT * FROM api_keys ORDER BY created_at DESC');
+  return res.rows.map((r) => ({
+    key_id: r.key_id,
+    label: r.label,
+    prefix: r.prefix,
+    key_hash: r.key_hash,
+    created_by: r.created_by,
+    created_at: r.created_at,
+    last_used_at: r.last_used_at || undefined,
+    status: r.status,
+  }));
+}
+
+export async function sqlCreateApiKey(record: ApiKeyRecord): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO api_keys (key_id, label, prefix, key_hash, created_by, created_at, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      record.key_id,
+      record.label,
+      record.prefix,
+      record.key_hash,
+      record.created_by,
+      record.created_at,
+      record.status,
+    ]
+  );
+}
+
+export async function sqlRevokeApiKey(keyId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(`UPDATE api_keys SET status = 'REVOKED' WHERE key_id = $1`, [keyId]);
+}
+
+export async function sqlTouchApiKeyUsage(keyId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(`UPDATE api_keys SET last_used_at = $1 WHERE key_id = $2`, [
+    new Date().toISOString(),
+    keyId,
+  ]);
+}
+
+export async function sqlGetAnalyticsEvents(): Promise<AnalyticsEvent[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT * FROM analytics_events ORDER BY created_at DESC LIMIT 1000');
+  return res.rows.map((r) => ({
+    event_id: r.event_id,
+    event_type: r.event_type,
+    path: r.path,
+    role: r.role || undefined,
+    device_type: r.device_type || undefined,
+    metadata: r.metadata || undefined,
+    created_at: r.created_at,
+  }));
+}
+
+export async function sqlRecordAnalyticsEvent(ev: AnalyticsEvent): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO analytics_events (event_id, event_type, path, role, device_type, metadata, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [ev.event_id, ev.event_type, ev.path, ev.role || null, ev.device_type || null, ev.metadata || null, ev.created_at]
+  );
+}
+
+export async function sqlGetErrorLogs(): Promise<ErrorLogRecord[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT * FROM error_logs ORDER BY created_at DESC LIMIT 500');
+  return res.rows.map((r) => ({
+    error_id: r.error_id,
+    source: r.source,
+    message: r.message,
+    stack: r.stack || undefined,
+    path: r.path || undefined,
+    user_id: r.user_id || undefined,
+    created_at: r.created_at,
+  }));
+}
+
+export async function sqlRecordErrorLog(log: ErrorLogRecord): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO error_logs (error_id, source, message, stack, path, user_id, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [log.error_id, log.source, log.message, log.stack || null, log.path || null, log.user_id || null, log.created_at]
+  );
+}
+
+export async function sqlClearErrorLogs(): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query('DELETE FROM error_logs');
+}
+
+export async function sqlRestoreBackup(data: {
+  users?: User[];
+  locations?: SiteLocation[];
+  employees?: Employee[];
+  attendance?: AttendanceRecord[];
+  supervisorAttendance?: SupervisorAttendanceRecord[];
+}): Promise<void> {
+  await initializeSqlTables();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+
+    if (data.users && data.users.length > 0) {
+      await client.query('DELETE FROM users');
+      for (const u of data.users) {
+        await client.query(
+          `INSERT INTO users (user_id, name, role, username, password_hash, status)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [u.user_id, u.name, u.role, u.username, u.password_hash, u.status]
+        );
+      }
+    }
+
+    if (data.locations) {
+      await client.query('DELETE FROM locations');
+      for (const loc of data.locations) {
+        await client.query(
+          `INSERT INTO locations (location_id, location_name, address, latitude, longitude, radius, supervisor_id, status, shift_start, shift_end, grace_minutes, full_day_hours, half_day_hours)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+          [
+            loc.location_id,
+            loc.location_name,
+            loc.address,
+            loc.latitude,
+            loc.longitude,
+            loc.radius,
+            loc.supervisor_id || null,
+            loc.status || 'ACTIVE',
+            loc.shift_start || '09:00',
+            loc.shift_end || '18:00',
+            loc.grace_minutes ?? 15,
+            loc.full_day_hours ?? 7,
+            loc.half_day_hours ?? 4,
+          ]
+        );
+      }
+    }
+
+    if (data.employees) {
+      await client.query('DELETE FROM employees');
+      for (const emp of data.employees) {
+        await client.query(
+          `INSERT INTO employees (employee_id, name, phone, designation, location_id, status)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [emp.employee_id, emp.name, emp.phone, emp.designation, emp.location_id, emp.status]
+        );
+      }
+    }
+
+    if (data.attendance) {
+      await client.query('DELETE FROM attendance');
+      for (const att of data.attendance) {
+        await client.query(
+          `INSERT INTO attendance (attendance_id, employee_id, name, date, check_in, check_out, latitude, longitude, status, location_name, notes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            att.attendance_id,
+            att.employee_id,
+            att.name,
+            att.date,
+            att.check_in,
+            att.check_out || '-',
+            att.latitude,
+            att.longitude,
+            att.status,
+            att.location_name || '',
+            att.notes || null,
+          ]
+        );
+      }
+    }
+
+    if (data.supervisorAttendance) {
+      await client.query('DELETE FROM supervisor_attendance');
+      for (const sup of data.supervisorAttendance) {
+        await client.query(
+          `INSERT INTO supervisor_attendance (attendance_id, supervisor_id, name, date, check_in, check_out, latitude, longitude, location_name, notes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [
+            sup.attendance_id,
+            sup.supervisor_id,
+            sup.name,
+            sup.date,
+            sup.check_in,
+            sup.check_out || '-',
+            sup.latitude,
+            sup.longitude,
+            sup.location_name || '',
+            sup.notes || null,
+          ]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }

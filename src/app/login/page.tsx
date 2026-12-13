@@ -1,257 +1,246 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { loginAction } from '@/app/actions/auth';
 import {
-  Lock,
-  User,
   ArrowRight,
   Loader2,
   ShieldAlert,
-  ShieldCheck,
   Eye,
   EyeOff,
   MapPin,
+  AlertTriangle,
   Banknote,
   Code2,
-  CheckCircle2,
-  Compass,
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import InstallAppButton from '@/components/InstallAppButton';
+
+const overviewPoints = [
+  {
+    icon: MapPin,
+    title: 'Site attendance',
+    text: 'Check in crews inside each assigned work site boundary.',
+  },
+  {
+    icon: AlertTriangle,
+    title: 'Exception review',
+    text: 'Catch late arrivals and missed check-outs before payroll closes.',
+  },
+  {
+    icon: Banknote,
+    title: 'Monthly payroll',
+    text: 'Calculate payable hours, half days, and leaves from verified logs.',
+  },
+];
 
 export default function LoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const nextFieldErrors: { username?: string; password?: string } = {};
+    if (!username.trim()) {
+      nextFieldErrors.username = 'Enter your username or email.';
+    }
+    if (!password) {
+      nextFieldErrors.password = 'Enter your password.';
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      return;
+    }
+
+    setFieldErrors({});
     setLoading(true);
 
     const formData = new FormData();
-    formData.append('username', username);
+    formData.append('username', username.trim());
     formData.append('password', password);
 
     try {
       const res = await loginAction(formData);
       if (!res.success) {
-        setError(res.error || 'Failed to authenticate');
+        setError(res.error || 'Invalid username or password.');
         setLoading(false);
       } else {
-        router.push(res.redirectUrl || '/');
+        router.push(res.redirectUrl || '/admin');
         router.refresh();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'An unexpected error occurred.';
+      const msg = err instanceof Error ? err.message : 'Unable to sign in right now.';
       setError(msg);
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-storm-50 dark:bg-matte-950 bg-industrial-grid text-storm-900 dark:text-storm-50 transition-colors duration-300 relative overflow-hidden">
-      {/* Subtle Storm Grey & Safety Orange Ambient Depth */}
-      <div className="absolute -top-32 -left-32 w-96 h-96 bg-safety-500/8 dark:bg-safety-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-storm-400/15 dark:bg-storm-700/15 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Top Minimal Glass Header */}
-      <header className="w-full glass-bar border-b sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen flex flex-col justify-between bg-storm-50 dark:bg-[#121416] text-storm-900 dark:text-[#F4F5F7] transition-colors duration-200">
+      {/* Header */}
+      <header className="w-full border-b border-storm-200 dark:border-white/[0.08] bg-white/85 dark:bg-[#121416]/90 backdrop-blur-md sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <Link
+            href="/"
+            className="flex items-center gap-3 rounded-xl py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D]"
+          >
             <img
               src="/logo.png"
               alt="CUBIQ Logo"
-              className="h-9 w-9 object-contain rounded-xl border border-storm-200 dark:border-white/10 bg-white dark:bg-matte-800 p-0.5 shadow-2xs"
+              width={36}
+              height={36}
+              className="h-9 w-9 object-contain rounded-xl border border-storm-200 dark:border-white/10 bg-white p-0.5 shrink-0"
             />
-            <div className="flex flex-col">
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-sm sm:text-base tracking-tight text-storm-900 dark:text-white">
-                  CUBIQ
-                </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-safety-600 dark:text-safety-400 bg-safety-500/12 border border-safety-500/30 px-1.5 py-0.5 rounded-md">
-                  OPS
-                </span>
-              </div>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-storm-500 dark:text-storm-400">
-                Interior & Modular
-              </span>
-            </div>
-          </div>
+            <span className="font-extrabold text-base tracking-tight text-storm-900 dark:text-[#F4F5F7]">
+              CUBIQ OPS
+            </span>
+          </Link>
 
           <div className="flex items-center gap-2">
-            <InstallAppButton />
+            <InstallAppButton
+              variant="outline"
+              label="Download app"
+              compactOnMobile
+              className="min-h-[40px]"
+            />
             <ThemeToggle />
           </div>
         </div>
       </header>
 
-      {/* Main Content Showcase */}
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10">
-        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Column: Industrial Field Overview */}
-          <div className="hidden lg:flex lg:col-span-6 flex-col justify-center space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider bg-white/80 dark:bg-matte-900/80 backdrop-blur-md text-safety-600 dark:text-safety-400 border border-storm-200 dark:border-white/10 w-fit shadow-2xs">
-              <Compass className="w-3.5 h-3.5 text-safety-500" />
-              <span>Field Operations & Workforce Control</span>
-            </div>
-
+      {/* Main Content */}
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          {/* Desktop Left Column */}
+          <div className="hidden lg:flex lg:col-span-6 flex-col space-y-6">
             <div className="space-y-3">
-              <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight text-storm-900 dark:text-white leading-tight">
-                GPS Geofenced Attendance & Automated Payroll
+              <h1 className="text-3xl font-extrabold tracking-tight text-storm-900 dark:text-[#F4F5F7]">
+                Site attendance and payroll
               </h1>
-              <p className="text-sm xl:text-base text-storm-600 dark:text-storm-300 leading-relaxed">
-                Precision site attendance tracking with Haversine geofence radius enforcement, shift classification, and automated monthly salary computation.
+              <p className="text-base text-storm-600 dark:text-[#A3AAB7] leading-relaxed">
+                Manage field check-ins, review attendance exceptions, and prepare monthly pay across active sites.
               </p>
             </div>
 
-            {/* Minimal Glass Feature Cards */}
-            <div className="space-y-3 pt-1">
-              <div className="glass-panel flex items-start gap-3.5 p-4 rounded-2xl">
-                <div className="p-2.5 rounded-xl bg-safety-500/12 text-safety-600 dark:text-safety-400 shrink-0 border border-safety-500/25">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-storm-900 dark:text-white uppercase tracking-wide">
-                    GPS Geofence Verification
-                  </h4>
-                  <p className="text-xs text-storm-600 dark:text-storm-400 mt-0.5 leading-relaxed">
-                    Radius boundary enforcement ensures worker check-ins occur strictly inside active site coordinates.
-                  </p>
-                </div>
-              </div>
-
-              <div className="glass-panel flex items-start gap-3.5 p-4 rounded-2xl">
-                <div className="p-2.5 rounded-xl bg-storm-100 dark:bg-matte-800 text-storm-800 dark:text-storm-200 shrink-0 border border-storm-200 dark:border-white/10">
-                  <Banknote className="w-4 h-4 text-safety-500" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-storm-900 dark:text-white uppercase tracking-wide">
-                    Automated Salary & Leaves Engine
-                  </h4>
-                  <p className="text-xs text-storm-600 dark:text-storm-400 mt-0.5 leading-relaxed">
-                    Computes full shifts, half days (4-7h), and auto-deducted leaves on a configurable monthly working base.
-                  </p>
-                </div>
-              </div>
-
-              <div className="glass-panel flex items-start gap-3.5 p-4 rounded-2xl">
-                <div className="p-2.5 rounded-xl bg-storm-100 dark:bg-matte-800 text-storm-800 dark:text-storm-200 shrink-0 border border-storm-200 dark:border-white/10">
-                  <ShieldCheck className="w-4 h-4 text-safety-500" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-storm-900 dark:text-white uppercase tracking-wide">
-                    Multi-Role Architecture
-                  </h4>
-                  <p className="text-xs text-storm-600 dark:text-storm-400 mt-0.5 leading-relaxed">
-                    Dedicated portals for Executive Admins and Site Supervisors with instant CSV audit exports.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6 pt-1 text-xs text-storm-600 dark:text-storm-400 font-medium">
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-safety-500" />
-                <span>Real-Time Telemetry</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-safety-500" />
-                <span>PostgreSQL & Sheets Sync</span>
-              </div>
+            <div className="space-y-3">
+              {overviewPoints.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.title}
+                    className="flex items-start gap-3.5 p-4 rounded-xl bg-white dark:bg-[#181B1F] border border-storm-200 dark:border-white/[0.08]"
+                  >
+                    <div className="w-9 h-9 rounded-lg border border-safety-500/30 bg-safety-500/10 text-[#B83609] dark:text-[#FF773D] flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-storm-900 dark:text-[#F4F5F7]">
+                        {item.title}
+                      </h2>
+                      <p className="text-xs text-storm-600 dark:text-[#A3AAB7] mt-0.5 leading-relaxed">
+                        {item.text}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* Right Column: Minimal Glass Login Card */}
-          <div className="lg:col-span-6 flex justify-center">
-            <div className="w-full max-w-md glass-panel rounded-3xl p-7 sm:p-9 relative overflow-hidden">
-              {/* Top Safety Orange Accent Strip */}
-              <div className="absolute top-0 left-0 right-0 h-1 bg-safety-500" />
-
-              {/* Brand Centerpiece */}
-              <div className="text-center pt-1">
-                <div className="inline-flex p-3 rounded-2xl bg-storm-100/80 dark:bg-matte-800/90 border border-storm-200 dark:border-white/10 shadow-sm">
-                  <img
-                    src="/logo.png"
-                    alt="CUBIQ"
-                    className="h-14 w-14 object-contain"
-                  />
-                </div>
-                <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-storm-900 dark:text-white">
-                  Portal Sign In
+          {/* Right Column: Focused Sign-In Card */}
+          <div className="lg:col-span-6 flex justify-center lg:justify-end">
+            <div className="w-full max-w-[420px] rounded-2xl bg-white dark:bg-[#181B1F] border border-storm-200 dark:border-white/[0.09] p-6 sm:p-8 shadow-sm">
+              <div className="space-y-1.5">
+                <h2 className="text-2xl font-extrabold tracking-tight text-storm-900 dark:text-[#F4F5F7]">
+                  Sign in to Cubiq
                 </h2>
-                <p className="mt-1 text-xs text-storm-500 dark:text-storm-400">
-                  Authenticate to access your CUBIQ operations workspace
+                <p className="text-sm text-storm-600 dark:text-[#A3AAB7]">
+                  Use your assigned account to access your workspace.
                 </p>
               </div>
 
-              {/* Login Form */}
-              <form className="mt-7 space-y-4" onSubmit={handleSubmit}>
+              <form className="mt-6 space-y-5" onSubmit={handleSubmit} noValidate>
                 {error && (
-                  <div className="p-3.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-2.5">
-                    <ShieldAlert className="w-4 h-4 shrink-0 text-red-500" />
+                  <div
+                    role="alert"
+                    className="p-3.5 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-500/40 rounded-xl text-xs sm:text-sm font-medium text-red-800 dark:text-red-200 flex items-start gap-2.5"
+                  >
+                    <ShieldAlert className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
                     <span>{error}</span>
                   </div>
                 )}
 
-                {/* Username Input */}
                 <div>
                   <label
                     htmlFor="username"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-storm-600 dark:text-storm-300 mb-1.5"
+                    className="block text-sm font-semibold text-storm-800 dark:text-[#F4F5F7] mb-1.5"
                   >
-                    Username or Email
+                    Username or email
                   </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-storm-400">
-                      <User className="h-4 w-4" />
-                    </div>
-                    <input
-                      id="username"
-                      name="username"
-                      type="text"
-                      required
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="admin or supervisor"
-                      className="block w-full pl-10 pr-3.5 py-2.5 text-sm bg-white/90 dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl text-storm-900 dark:text-white placeholder:text-storm-400 focus:outline-none focus:ring-2 focus:ring-safety-500 focus:border-transparent transition"
-                    />
-                  </div>
+                  <input
+                    id="username"
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => {
+                      setUsername(e.target.value);
+                      if (fieldErrors.username) {
+                        setFieldErrors((prev) => ({ ...prev, username: undefined }));
+                      }
+                    }}
+                    placeholder="Enter username or email"
+                    aria-invalid={Boolean(fieldErrors.username)}
+                    className="block w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white dark:bg-[#121416] border border-storm-300 dark:border-white/15 rounded-xl text-storm-900 dark:text-[#F4F5F7] placeholder:text-storm-500 dark:placeholder:text-[#7D8594] focus:outline-none focus:ring-2 focus:ring-[#FF773D] focus:border-transparent transition"
+                  />
+                  {fieldErrors.username && (
+                    <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+                      {fieldErrors.username}
+                    </p>
+                  )}
                 </div>
 
-                {/* Password Input */}
                 <div>
                   <label
                     htmlFor="password"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-storm-600 dark:text-storm-300 mb-1.5"
+                    className="block text-sm font-semibold text-storm-800 dark:text-[#F4F5F7] mb-1.5"
                   >
                     Password
                   </label>
                   <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-storm-400">
-                      <Lock className="h-4 w-4" />
-                    </div>
                     <input
                       id="password"
                       name="password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
                       required
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (fieldErrors.password) {
+                          setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                        }
+                      }}
                       placeholder="Enter your password"
-                      className="block w-full pl-10 pr-10 py-2.5 text-sm bg-white/90 dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl text-storm-900 dark:text-white placeholder:text-storm-400 focus:outline-none focus:ring-2 focus:ring-safety-500 focus:border-transparent transition"
+                      aria-invalid={Boolean(fieldErrors.password)}
+                      className="block w-full min-h-[44px] pl-3.5 pr-12 py-2.5 text-sm bg-white dark:bg-[#121416] border border-storm-300 dark:border-white/15 rounded-xl text-storm-900 dark:text-[#F4F5F7] placeholder:text-storm-500 dark:placeholder:text-[#7D8594] focus:outline-none focus:ring-2 focus:ring-[#FF773D] focus:border-transparent transition"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-storm-400 hover:text-storm-800 dark:hover:text-white transition"
-                      tabIndex={-1}
-                      title={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute inset-y-0 right-0 px-3.5 flex items-center text-storm-500 dark:text-[#A3AAB7] hover:text-storm-900 dark:hover:text-white rounded-r-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D] transition"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" />
@@ -260,57 +249,56 @@ export default function LoginPage() {
                       )}
                     </button>
                   </div>
+                  {fieldErrors.password && (
+                    <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+                      {fieldErrors.password}
+                    </p>
+                  )}
                 </div>
 
-                {/* Submit Button */}
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl shadow-md text-sm font-bold text-white bg-safety-500 hover:bg-safety-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-safety-500 transition disabled:opacity-50 disabled:cursor-not-allowed group cursor-pointer"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Verifying Access...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Sign In to Portal</span>
-                        <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                      </>
-                    )}
-                  </button>
+                <div className="text-xs text-storm-600 dark:text-[#A3AAB7]">
+                  Need password help? <span className="font-semibold text-storm-800 dark:text-[#F4F5F7]">Contact your administrator</span>.
                 </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full min-h-[48px] flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold text-white bg-[#C2410C] hover:bg-[#A63608] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#181B1F] focus-visible:ring-[#FF773D] transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Signing in...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Sign in</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
               </form>
-
-              {/* Security Pill */}
-              <div className="mt-6 pt-5 border-t border-storm-200 dark:border-white/[0.08] text-center">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-storm-500 dark:text-storm-400">
-                  <ShieldCheck className="w-3.5 h-3.5 text-safety-500" />
-                  Encrypted Session • GPS Geofenced Verification
-                </span>
-              </div>
             </div>
           </div>
         </div>
       </main>
 
-      {/* Developer Credit Footer */}
-      <footer className="w-full py-4 px-4 sm:px-6 relative z-10 border-t border-storm-200 dark:border-white/[0.08] bg-white/70 dark:bg-matte-950/80 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-          <div className="text-xs text-storm-500 dark:text-storm-400 flex items-center gap-2">
-            <span className="font-semibold text-storm-800 dark:text-storm-200">
-              CUBIQ Systems
-            </span>
-            <span>•</span>
-            <span>Attendance & Platform Engine v2.0</span>
+      {/* Compact Footer */}
+      <footer className="w-full border-t border-storm-200 dark:border-white/[0.08] bg-white/80 dark:bg-[#121416] py-4 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-storm-600 dark:text-[#A3AAB7]">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <span className="font-semibold text-storm-800 dark:text-[#F4F5F7]">CUBIQ OPS</span>
+            <Link href="/privacy" className="hover:text-[#B83609] dark:hover:text-[#FF773D] transition">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-[#B83609] dark:hover:text-[#FF773D] transition">
+              Terms
+            </Link>
           </div>
-
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-storm-100/90 dark:bg-matte-900/90 border border-storm-200 dark:border-white/10 text-xs shadow-2xs">
-            <Code2 className="w-3.5 h-3.5 text-safety-500 shrink-0" />
-            <span className="text-storm-700 dark:text-storm-300 font-medium">
-              Build and Developed by <strong className="font-bold text-storm-900 dark:text-white">MD Ejazuddin Jamadar</strong> | <span className="text-safety-600 dark:text-safety-400 font-semibold">Software & Platform Engineer</span>.
+          <div className="inline-flex items-center gap-1.5 text-center">
+            <Code2 className="w-3.5 h-3.5 text-[#B83609] dark:text-[#FF773D] shrink-0" />
+            <span>
+              Build and Developed by <strong className="font-semibold text-storm-900 dark:text-[#F4F5F7]">MD Ejazuddin Jamadar</strong> | Software &amp; Platform Engineer
             </span>
           </div>
         </div>

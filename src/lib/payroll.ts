@@ -1,4 +1,4 @@
-import { Employee, AttendanceRecord } from '@/types';
+import { Employee, AttendanceRecord, SiteLocation } from '@/types';
 import { calculateHoursWorked, classifyShiftType } from './attendance-utils';
 
 export interface EmployeePayroll {
@@ -19,7 +19,6 @@ export interface EmployeePayroll {
   recordsCount: number;
 }
 
-// Default base monthly pay by designation if not customized
 export const DEFAULT_DESIGNATION_PAY: Record<string, number> = {
   'Site Engineer': 35000,
   'Safety Officer': 28000,
@@ -41,27 +40,21 @@ export function getDefaultMonthlyPay(designation?: string): number {
   return DEFAULT_DESIGNATION_PAY['Default'];
 }
 
-/**
- * Calculates payroll for an employee for a specific month.
- *
- * @param employee The employee object
- * @param records All attendance records for that employee in the month
- * @param customMonthlyPay Optional override for base monthly pay
- * @param standardWorkingDays Total expected working days in the month (default: 26)
- */
 export function calculateEmployeePayroll(
   employee: Employee,
   records: AttendanceRecord[],
   customMonthlyPay?: number,
-  standardWorkingDays: number = 26
+  standardWorkingDays: number = 26,
+  siteLocation?: SiteLocation
 ): EmployeePayroll {
   const monthlyPay = customMonthlyPay ?? getDefaultMonthlyPay(employee.designation);
+  const fullDayHours = siteLocation?.full_day_hours ?? 7.0;
+  const halfDayHours = siteLocation?.half_day_hours ?? 4.0;
 
   let totalHours = 0;
   let fullDays = 0;
   let halfDays = 0;
 
-  // Track distinct days worked
   const daysMap = new Map<string, { hours: number; isComplete: boolean }>();
 
   for (const rec of records) {
@@ -74,7 +67,7 @@ export function calculateEmployeePayroll(
 
   daysMap.forEach((dayData) => {
     totalHours += dayData.hours;
-    const shift = classifyShiftType(dayData.hours, dayData.isComplete);
+    const shift = classifyShiftType(dayData.hours, dayData.isComplete, fullDayHours, halfDayHours);
     if (shift === 'FULL_DAY') {
       fullDays += 1;
     } else if (shift === 'HALF_DAY') {
@@ -82,22 +75,13 @@ export function calculateEmployeePayroll(
     }
   });
 
-  // Auto-calculated Leaves: Expected working days minus attended days
   const attendedDaysCount = fullDays + halfDays;
   const leavesTaken = Math.max(0, standardWorkingDays - attendedDaysCount);
-
-  // Daily rate
   const dailyRate = Math.round((monthlyPay / standardWorkingDays) * 100) / 100;
-
-  // Payable days: 1.0 for each full day, 0.5 for each half day
   const payableDays = fullDays + halfDays * 0.5;
-
-  // Leave deductions
   const halfDayDeductions = halfDays * 0.5 * dailyRate;
   const fullDayLeaveDeductions = leavesTaken * dailyRate;
   const leaveDeductions = Math.round(fullDayLeaveDeductions + halfDayDeductions);
-
-  // Net calculated salary
   const netSalary = Math.max(0, Math.round(payableDays * dailyRate));
 
   return {

@@ -4,67 +4,76 @@ import {
   createUser,
   getAllUsers,
   updateUserStatus,
+  deleteUser,
   getAllLocations,
   assignSupervisorToLocation,
 } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
+import { requireAdminSession } from '@/lib/rls';
+import { validateSupervisorInput } from '@/lib/validation';
 import { User, UserStatus } from '@/types';
 import { revalidatePath } from 'next/cache';
 
 export async function createSupervisorAction(formData: FormData) {
-  const name = (formData.get('name') as string)?.trim();
-  let username = (formData.get('username') as string)?.trim().toLowerCase();
-  let password = (formData.get('password') as string)?.trim();
-  const locationId = (formData.get('location_id') as string)?.trim();
-
-  if (!name) {
-    return { success: false, error: 'Supervisor Name is required.' };
-  }
-
-  // Auto-generate username if omitted
-  if (!username) {
-    const cleanName = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    username = `${cleanName}${Math.floor(100 + Math.random() * 900)}`;
-  }
-
-  // Auto-generate password if omitted
-  if (!password) {
-    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-    let generated = 'sup-';
-    for (let i = 0; i < 6; i++) {
-      generated += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    password = generated;
-  }
-
-  const existingUsers = await getAllUsers();
-  if (existingUsers.some((u) => u.username.toLowerCase() === username)) {
-    return { success: false, error: `Username "${username}" already exists. Please pick another.` };
-  }
-
-  const userId = `USR-SUP-${Date.now().toString().slice(-4)}`;
-  const passwordHash = await hashPassword(password);
-
-  const newUser: User = {
-    user_id: userId,
-    name,
-    role: 'SUPERVISOR',
-    username,
-    password_hash: passwordHash,
-    status: 'ACTIVE',
-    created_at: new Date().toISOString(),
-  };
-
   try {
+    await requireAdminSession();
+
+    const name = (formData.get('name') as string)?.trim() || '';
+    let username = (formData.get('username') as string)?.trim().toLowerCase();
+    let password = (formData.get('password') as string)?.trim();
+    const locationId = (formData.get('location_id') as string)?.trim();
+
+    const validation = validateSupervisorInput({
+      name,
+      username: username || undefined,
+      password: password || undefined,
+    });
+
+    if (!validation.valid) {
+      return { success: false, error: validation.error, fieldErrors: validation.fieldErrors };
+    }
+
+    if (!username) {
+      const cleanName = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      username = `${cleanName || 'sup'}${Math.floor(100 + Math.random() * 900)}`;
+    }
+
+    if (!password) {
+      const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+      let generated = 'sup-';
+      for (let i = 0; i < 6; i++) {
+        generated += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      password = generated;
+    }
+
+    const existingUsers = await getAllUsers();
+    if (existingUsers.some((u) => u.username.toLowerCase() === username)) {
+      return { success: false, error: `Username "${username}" already exists. Please pick another.` };
+    }
+
+    const userId = `USR-SUP-${Date.now().toString().slice(-4)}`;
+    const passwordHash = await hashPassword(password);
+
+    const newUser: User = {
+      user_id: userId,
+      name,
+      role: 'SUPERVISOR',
+      username,
+      password_hash: passwordHash,
+      status: 'ACTIVE',
+      created_at: new Date().toISOString(),
+    };
+
     await createUser(newUser);
 
-    // If location selected, assign immediately
     if (locationId) {
       await assignSupervisorToLocation(locationId, userId);
     }
 
     revalidatePath('/admin/supervisors');
     revalidatePath('/admin/locations');
+    revalidatePath('/admin/attendance');
 
     return {
       success: true,
@@ -72,26 +81,57 @@ export async function createSupervisorAction(formData: FormData) {
         user_id: newUser.user_id,
         name: newUser.name,
         username: newUser.username,
-        plainPassword: password, // Returned once so admin can copy and share with supervisor
+        plainPassword: password,
       },
     };
-  } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to create supervisor.' };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to create supervisor.';
+    return { success: false, error: msg };
   }
 }
 
 export async function toggleUserStatusAction(userId: string, currentStatus: UserStatus) {
-  const newStatus: UserStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
   try {
+    await requireAdminSession();
+    const newStatus: UserStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     await updateUserStatus(userId, newStatus);
     revalidatePath('/admin/supervisors');
     return { success: true, status: newStatus };
-  } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to update user status.' };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to update user status.';
+    return { success: false, error: msg };
+  }
+}
+
+export async function deleteSupervisorAction(userId: string) {
+  try {
+    const session = await requireAdminSession();
+    if (userId === session.user_id) {
+      return { success: false, error: 'Use Account Settings to delete your own account.' };
+    }
+
+    const users = await getAllUsers();
+    const target = users.find((u) => u.user_id === userId);
+    if (!target) {
+      return { success: false, error: 'Supervisor record not found.' };
+    }
+    if (target.role === 'ADMIN') {
+      return { success: false, error: 'Administrator accounts cannot be deleted from supervisor list.' };
+    }
+
+    await deleteUser(userId);
+    revalidatePath('/admin/supervisors');
+    revalidatePath('/admin/locations');
+    revalidatePath('/admin');
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to delete supervisor.';
+    return { success: false, error: msg };
   }
 }
 
 export async function getSupervisorsAction() {
+  await requireAdminSession();
   const users = await getAllUsers();
   const locations = await getAllLocations();
 

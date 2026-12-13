@@ -24,7 +24,19 @@ interface BeforeInstallPromptEvent extends Event {
 
 type Platform = 'android' | 'ios' | 'desktop';
 
-export default function InstallAppButton() {
+interface InstallAppButtonProps {
+  variant?: 'primary' | 'outline' | 'text';
+  label?: string;
+  compactOnMobile?: boolean;
+  className?: string;
+}
+
+export default function InstallAppButton({
+  variant = 'outline',
+  label = 'Download app',
+  compactOnMobile = false,
+  className = '',
+}: InstallAppButtonProps) {
   const [mounted, setMounted] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
@@ -110,27 +122,40 @@ export default function InstallAppButton() {
     return null;
   }
 
+  const baseButtonClasses =
+    variant === 'primary'
+      ? 'inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-[#C2410C] hover:bg-[#A63608] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D] cursor-pointer'
+      : variant === 'text'
+      ? 'inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 py-2 rounded-xl text-sm font-medium text-[#A3AAB7] hover:text-[#F4F5F7] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D] cursor-pointer'
+      : 'inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold text-storm-800 dark:text-storm-100 bg-white/90 dark:bg-matte-850/90 hover:bg-storm-100 dark:hover:bg-matte-800 border border-storm-300 dark:border-white/15 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safety-500 cursor-pointer';
+
   return (
     <>
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold text-white bg-safety-500 hover:bg-safety-600 border border-safety-400/40 shadow-xs transition cursor-pointer"
+        className={`${baseButtonClasses} ${className}`.trim()}
         title="Install CUBIQ as a Mobile or Desktop App"
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden sm:inline">Download App</span>
-        <span className="sm:hidden">App</span>
+        {compactOnMobile ? (
+          <>
+            <span className="hidden sm:inline">{label}</span>
+            <span className="sm:hidden">App</span>
+          </>
+        ) : (
+          <span>{label}</span>
+        )}
       </button>
 
       {isOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
             onClick={() => setIsOpen(false)}
           >
             <div
-              className="w-full max-w-md glass-modal rounded-3xl overflow-hidden text-storm-900 dark:text-storm-50"
+              className="w-full max-w-md glass-modal rounded-2xl overflow-hidden text-storm-900 dark:text-storm-50"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
@@ -139,18 +164,18 @@ export default function InstallAppButton() {
                   <img
                     src="/logo.png"
                     alt="CUBIQ App Icon"
-                    className="h-12 w-12 rounded-2xl object-contain bg-white dark:bg-matte-800 border border-storm-200 dark:border-white/10 p-1 shadow-xs shrink-0"
+                    className="h-12 w-12 rounded-xl object-contain bg-white dark:bg-matte-800 border border-storm-200 dark:border-white/10 p-1 shadow-xs shrink-0"
                   />
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-base text-storm-900 dark:text-white">
                         Install CUBIQ App
                       </h3>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-safety-500/15 text-safety-600 dark:text-safety-400 border border-safety-500/30">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-safety-500/15 text-safety-700 dark:text-safety-300 border border-safety-500/30">
                         PWA / Mobile
                       </span>
                     </div>
-                    <p className="text-xs text-storm-500 dark:text-storm-400 mt-0.5">
+                    <p className="text-xs text-storm-600 dark:text-storm-300 mt-0.5">
                       Run full-screen from your home screen with GPS enabled.
                     </p>
                   </div>
@@ -158,7 +183,7 @@ export default function InstallAppButton() {
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-1.5 rounded-lg text-storm-400 hover:text-storm-900 dark:hover:text-white hover:bg-storm-200/60 dark:hover:bg-matte-800 transition"
+                  className="p-2 rounded-lg text-storm-500 hover:text-storm-900 dark:text-storm-400 dark:hover:text-white hover:bg-storm-200/60 dark:hover:bg-matte-800 transition"
                   aria-label="Close install modal"
                 >
                   <X className="w-4 h-4" />
@@ -168,7 +193,7 @@ export default function InstallAppButton() {
               {/* Modal Body */}
               <div className="p-5 sm:p-6 space-y-4">
                 {isInstalledSuccess ? (
-                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                  <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                     <CheckCircle2 className="w-5 h-5 shrink-0" />
                     <span>
                       CUBIQ Attendance has been installed. Launch it directly from your home screen or app drawer.
@@ -180,7 +205,7 @@ export default function InstallAppButton() {
                       <button
                         type="button"
                         onClick={handleNativeInstall}
-                        className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-safety-500 hover:bg-safety-600 text-white text-sm font-bold shadow-md transition cursor-pointer"
+                        className="w-full flex items-center justify-center gap-2 min-h-[44px] py-3 px-4 rounded-xl bg-[#C2410C] hover:bg-[#A63608] text-white text-sm font-bold shadow-md transition cursor-pointer"
                       >
                         <Smartphone className="w-4 h-4" />
                         <span>Install CUBIQ App Now</span>
@@ -191,7 +216,7 @@ export default function InstallAppButton() {
                       <a
                         href={apkUrl}
                         download="CUBIQ-Attendance.apk"
-                        className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-matte-900 hover:bg-matte-800 text-white text-xs font-bold border border-white/10 shadow-xs transition"
+                        className="w-full flex items-center justify-center gap-2 min-h-[44px] py-2.5 px-4 rounded-xl bg-matte-900 hover:bg-matte-800 text-white text-xs font-bold border border-white/10 shadow-xs transition"
                       >
                         <Download className="w-4 h-4 text-safety-400" />
                         <span>Download Android Installer (.APK)</span>
@@ -204,10 +229,10 @@ export default function InstallAppButton() {
                       <button
                         type="button"
                         onClick={() => setPlatform('android')}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        className={`flex-1 flex items-center justify-center gap-1.5 min-h-[36px] py-1.5 rounded-lg text-xs font-semibold transition ${
                           platform === 'android'
-                            ? 'bg-white dark:bg-matte-800 text-safety-600 dark:text-safety-400 shadow-xs'
-                            : 'text-storm-500 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
+                            ? 'bg-white dark:bg-matte-800 text-[#B83609] dark:text-safety-300 shadow-xs'
+                            : 'text-storm-600 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
                         }`}
                       >
                         <Smartphone className="w-3.5 h-3.5" />
@@ -216,10 +241,10 @@ export default function InstallAppButton() {
                       <button
                         type="button"
                         onClick={() => setPlatform('ios')}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        className={`flex-1 flex items-center justify-center gap-1.5 min-h-[36px] py-1.5 rounded-lg text-xs font-semibold transition ${
                           platform === 'ios'
-                            ? 'bg-white dark:bg-matte-800 text-safety-600 dark:text-safety-400 shadow-xs'
-                            : 'text-storm-500 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
+                            ? 'bg-white dark:bg-matte-800 text-[#B83609] dark:text-safety-300 shadow-xs'
+                            : 'text-storm-600 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
                         }`}
                       >
                         <Smartphone className="w-3.5 h-3.5" />
@@ -228,10 +253,10 @@ export default function InstallAppButton() {
                       <button
                         type="button"
                         onClick={() => setPlatform('desktop')}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        className={`flex-1 flex items-center justify-center gap-1.5 min-h-[36px] py-1.5 rounded-lg text-xs font-semibold transition ${
                           platform === 'desktop'
-                            ? 'bg-white dark:bg-matte-800 text-safety-600 dark:text-safety-400 shadow-xs'
-                            : 'text-storm-500 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
+                            ? 'bg-white dark:bg-matte-800 text-[#B83609] dark:text-safety-300 shadow-xs'
+                            : 'text-storm-600 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
                         }`}
                       >
                         <Monitor className="w-3.5 h-3.5" />
@@ -240,7 +265,7 @@ export default function InstallAppButton() {
                     </div>
 
                     {/* Platform Steps */}
-                    <div className="p-4 rounded-2xl bg-storm-100/70 dark:bg-matte-850/90 border border-storm-200 dark:border-white/[0.07] space-y-2.5 text-xs text-storm-700 dark:text-storm-300">
+                    <div className="p-4 rounded-xl bg-storm-100/70 dark:bg-matte-850/90 border border-storm-200 dark:border-white/[0.07] space-y-2.5 text-xs text-storm-700 dark:text-storm-300">
                       {platform === 'android' && (
                         <>
                           <p className="font-bold text-storm-900 dark:text-white">
@@ -254,7 +279,9 @@ export default function InstallAppButton() {
                               Tap the <MoreVertical className="w-3.5 h-3.5 inline text-safety-500" /> menu in the top-right corner of Chrome.
                             </li>
                             <li className="inline-flex flex-wrap items-center gap-1">
-                              <span>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong></span>
+                              <span>
+                                Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>
+                              </span>
                               <ChevronRight className="w-3 h-3 text-safety-500" />
                               <strong>Install</strong>.
                             </li>
@@ -275,7 +302,9 @@ export default function InstallAppButton() {
                               Tap <Share className="w-3.5 h-3.5 inline text-safety-500" /> <strong>Share</strong> on the bottom toolbar.
                             </li>
                             <li className="inline-flex flex-wrap items-center gap-1">
-                              <span>Tap <strong>Add to Home Screen</strong></span>
+                              <span>
+                                Tap <strong>Add to Home Screen</strong>
+                              </span>
                               <ChevronRight className="w-3 h-3 text-safety-500" />
                               <strong>Add</strong>.
                             </li>
@@ -307,13 +336,13 @@ export default function InstallAppButton() {
 
                 {/* Share App Link Helper */}
                 <div className="pt-2 border-t border-storm-200 dark:border-white/[0.08] flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-storm-500 dark:text-storm-400">
+                  <span className="text-xs text-storm-600 dark:text-storm-300">
                     Share app URL with site supervisors:
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyUrl}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-storm-100 hover:bg-storm-200 dark:bg-matte-800 dark:hover:bg-matte-700 text-storm-800 dark:text-storm-200 border border-storm-200 dark:border-white/10 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-storm-100 hover:bg-storm-200 dark:bg-matte-800 dark:hover:bg-matte-700 text-storm-800 dark:text-storm-200 border border-storm-200 dark:border-white/10 transition cursor-pointer"
                   >
                     {copiedLink ? (
                       <>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import {
   AuthSession,
@@ -10,21 +10,24 @@ import {
   SupervisorAttendanceRecord,
 } from '@/types';
 import { calculateDistanceInMeters } from '@/lib/geo';
+import { evaluatePunctuality } from '@/lib/attendance-utils';
 import {
   markEmployeeCheckInAction,
   markEmployeeCheckOutAction,
   markSupervisorCheckInAction,
   markSupervisorCheckOutAction,
 } from '@/app/actions/attendance';
+import PageHeader from '@/components/ui/PageHeader';
+import KpiCard from '@/components/ui/KpiCard';
+import FilterBar from '@/components/ui/FilterBar';
+import StatusBadge from '@/components/ui/StatusBadge';
+import FeedbackBanner from '@/components/ui/FeedbackBanner';
 import {
   MapPin,
   Users,
   CalendarCheck,
   Clock,
-  Compass,
   CheckCircle2,
-  AlertCircle,
-  Crosshair,
   UserCheck,
   Loader2,
   RefreshCw,
@@ -33,13 +36,16 @@ import {
   WifiOff,
   Search,
   X,
+  AlertTriangle,
+  UserX,
+  Map as MapIcon,
 } from 'lucide-react';
 
 const MapPicker = dynamic(() => import('@/components/MapPicker'), {
   ssr: false,
   loading: () => (
-    <div className="h-64 w-full bg-storm-100 dark:bg-matte-850 animate-pulse rounded-xl flex items-center justify-center text-xs text-storm-400">
-      Loading Site Geofence Map...
+    <div className="h-56 w-full bg-storm-100 dark:bg-[#121416] animate-pulse rounded-xl flex items-center justify-center text-xs text-storm-500">
+      Loading site map...
     </div>
   ),
 });
@@ -70,17 +76,25 @@ export default function SupervisorAttendanceClient({
   // GPS state
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [showMap, setShowMap] = useState(false);
 
-  // Actions state
-  const [actionLoading, setActionLoading] = useState<string | null>(null); // employeeId or 'supervisor'
+  // Actions & feedback
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
     details?: string;
   } | null>(null);
 
-  // Acquire Browser GPS
+  // Controls
+  const [isOnline, setIsOnline] = useState(true);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<'ALL' | 'PRESENT' | 'PENDING'>('ALL');
+  const [useCustomTime, setUseCustomTime] = useState(false);
+  const [customTime, setCustomTime] = useState('09:00');
+  const [adminBypassGeofence, setAdminBypassGeofence] = useState(false);
+
   const getGpsPosition = async (): Promise<{ lat: number; lng: number }> => {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
@@ -96,24 +110,16 @@ export default function SupervisorAttendanceClient({
           };
           setUserCoords(coords);
           setGpsLoading(false);
-          setGpsError(null);
           resolve(coords);
         },
         (err) => {
           setGpsLoading(false);
-          setGpsError(err.message);
           reject(err);
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     });
   };
-
-  // Online / Offline & Real-time Clock state
-  const [isOnline, setIsOnline] = useState(true);
-  const [currentTime, setCurrentTime] = useState<Date | null>(null);
-  const [employeeSearch, setEmployeeSearch] = useState('');
-  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<'ALL' | 'PRESENT' | 'PENDING'>('ALL');
 
   useEffect(() => {
     setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -132,12 +138,10 @@ export default function SupervisorAttendanceClient({
     };
   }, []);
 
-  // Initial GPS fetch on load
   useEffect(() => {
     getGpsPosition().catch(() => {});
   }, []);
 
-  // Distance to current active location
   const distanceToSite =
     userCoords && currentLocation
       ? calculateDistanceInMeters(
@@ -153,22 +157,20 @@ export default function SupervisorAttendanceClient({
       ? distanceToSite <= currentLocation.radius
       : false;
 
-  // Simulator helper: snaps GPS to the site coordinates for demonstration/testing
   const handleSimulateAtSite = () => {
     if (!currentLocation) return;
     setUserCoords({
       lat: currentLocation.latitude,
       lng: currentLocation.longitude,
     });
-    setGpsError(null);
     setFeedback({
       type: 'success',
-      message: 'GPS simulated inside site boundary.',
-      details: `Distance: 0m (Allowed: ${currentLocation.radius}m)`,
+      message: 'Location set to site coordinates for testing.',
+      details: `Distance: 0m (Allowed radius: ${currentLocation.radius}m)`,
     });
   };
 
-  // Check if supervisor checked in today
+  // Supervisor self clock in/out
   const mySupervisorRecord = supervisorAttendance.find(
     (s) => s.supervisor_id === session.user_id
   );
@@ -178,7 +180,6 @@ export default function SupervisorAttendanceClient({
     mySupervisorRecord.check_out &&
     mySupervisorRecord.check_out !== '-';
 
-  // Handle Supervisor Check-In
   const handleSupervisorCheckIn = async () => {
     if (!currentLocation) {
       setFeedback({ type: 'error', message: 'No site location selected.' });
@@ -190,7 +191,7 @@ export default function SupervisorAttendanceClient({
 
     try {
       let coords = userCoords;
-      if (!coords) {
+      if (!coords && !(session.role === 'ADMIN' && adminBypassGeofence)) {
         coords = await getGpsPosition();
       }
 
@@ -198,8 +199,10 @@ export default function SupervisorAttendanceClient({
         supervisorId: session.user_id,
         supervisorName: session.name,
         locationId: currentLocation.location_id,
-        latitude: coords.lat,
-        longitude: coords.lng,
+        latitude: coords?.lat ?? currentLocation.latitude,
+        longitude: coords?.lng ?? currentLocation.longitude,
+        customTime: useCustomTime ? customTime : undefined,
+        bypassGeofence: session.role === 'ADMIN' && adminBypassGeofence,
       });
 
       if (!res.success) {
@@ -210,30 +213,31 @@ export default function SupervisorAttendanceClient({
         });
       } else {
         setSupervisorAttendance([res.record!, ...supervisorAttendance]);
-        setFeedback({
-          type: 'success',
-          message: res.message,
-        });
+        setFeedback({ type: 'success', message: res.message });
       }
-    } catch (err: any) {
-      setFeedback({
-        type: 'error',
-        message: err.message || 'Failed to acquire GPS location for check-in.',
-      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to acquire GPS location.';
+      setFeedback({ type: 'error', message: msg });
     } finally {
       setActionLoading(null);
     }
   };
 
-  // Handle Supervisor Check-Out
   const handleSupervisorCheckOut = async () => {
     if (!mySupervisorRecord) return;
     setActionLoading('supervisor-out');
     setFeedback(null);
 
-    const res = await markSupervisorCheckOutAction(mySupervisorRecord.attendance_id);
+    const res = await markSupervisorCheckOutAction(
+      mySupervisorRecord.attendance_id,
+      useCustomTime ? customTime : undefined
+    );
     if (res.success) {
-      const now = new Date().toTimeString().split(' ')[0];
+      const now = useCustomTime
+        ? customTime.length === 5
+          ? `${customTime}:00`
+          : customTime
+        : new Date().toTimeString().split(' ')[0];
       setSupervisorAttendance(
         supervisorAttendance.map((s) =>
           s.attendance_id === mySupervisorRecord.attendance_id ? { ...s, check_out: now } : s
@@ -246,7 +250,6 @@ export default function SupervisorAttendanceClient({
     setActionLoading(null);
   };
 
-  // Handle Employee Check-In
   const handleEmployeeCheckIn = async (employee: Employee) => {
     if (!currentLocation) return;
     setActionLoading(employee.employee_id);
@@ -254,7 +257,7 @@ export default function SupervisorAttendanceClient({
 
     try {
       let coords = userCoords;
-      if (!coords) {
+      if (!coords && !(session.role === 'ADMIN' && adminBypassGeofence)) {
         coords = await getGpsPosition();
       }
 
@@ -262,8 +265,10 @@ export default function SupervisorAttendanceClient({
         employeeId: employee.employee_id,
         employeeName: employee.name,
         locationId: currentLocation.location_id,
-        latitude: coords.lat,
-        longitude: coords.lng,
+        latitude: coords?.lat ?? currentLocation.latitude,
+        longitude: coords?.lng ?? currentLocation.longitude,
+        customTime: useCustomTime ? customTime : undefined,
+        bypassGeofence: session.role === 'ADMIN' && adminBypassGeofence,
       });
 
       if (!res.success) {
@@ -279,17 +284,14 @@ export default function SupervisorAttendanceClient({
           message: `${employee.name}: ${res.message}`,
         });
       }
-    } catch (err: any) {
-      setFeedback({
-        type: 'error',
-        message: err.message || 'Failed to acquire GPS location.',
-      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to acquire GPS location.';
+      setFeedback({ type: 'error', message: msg });
     } finally {
       setActionLoading(null);
     }
   };
 
-  // Handle Employee Check-Out
   const handleEmployeeCheckOut = async (attendanceId: string, employeeName: string) => {
     if (!currentLocation) return;
     setActionLoading(attendanceId);
@@ -300,6 +302,8 @@ export default function SupervisorAttendanceClient({
       locationId: currentLocation.location_id,
       latitude: userCoords?.lat,
       longitude: userCoords?.lng,
+      customTime: useCustomTime ? customTime : undefined,
+      bypassGeofence: session.role === 'ADMIN' && adminBypassGeofence,
     });
 
     if (!res.success) {
@@ -309,7 +313,11 @@ export default function SupervisorAttendanceClient({
         details: res.details,
       });
     } else {
-      const now = new Date().toTimeString().split(' ')[0];
+      const now = useCustomTime
+        ? customTime.length === 5
+          ? `${customTime}:00`
+          : customTime
+        : new Date().toTimeString().split(' ')[0];
       setTodayAttendance(
         todayAttendance.map((rec) =>
           rec.attendance_id === attendanceId ? { ...rec, check_out: now } : rec
@@ -323,112 +331,122 @@ export default function SupervisorAttendanceClient({
     setActionLoading(null);
   };
 
-  const presentCount = initialEmployees.filter((emp) =>
-    todayAttendance.some((r) => r.employee_id === emp.employee_id)
-  ).length;
+  const siteEmployees = useMemo(() => {
+    const base = currentLocation
+      ? initialEmployees.filter((emp) => emp.location_id === currentLocation.location_id)
+      : initialEmployees;
+    return base.filter((e) => e.status !== 'INACTIVE');
+  }, [currentLocation, initialEmployees]);
 
-  const filteredEmployees = initialEmployees.filter((emp) => {
-    const isCheckedIn = todayAttendance.some((r) => r.employee_id === emp.employee_id);
-    if (employeeStatusFilter === 'PRESENT' && !isCheckedIn) return false;
-    if (employeeStatusFilter === 'PENDING' && isCheckedIn) return false;
+  // Roster metrics & exceptions for current site
+  const rosterSummary = useMemo(() => {
+    let checkedIn = 0;
+    let late = 0;
+    let missing = 0;
+    const exceptions: Array<{
+      employee: Employee;
+      record?: AttendanceRecord;
+      type: 'MISSING' | 'LATE' | 'OPEN';
+      label: string;
+    }> = [];
 
-    if (!employeeSearch.trim()) return true;
-    const q = employeeSearch.toLowerCase();
-    return (
-      emp.name.toLowerCase().includes(q) ||
-      emp.designation.toLowerCase().includes(q) ||
-      emp.phone.toLowerCase().includes(q) ||
-      emp.employee_id.toLowerCase().includes(q)
-    );
-  });
+    siteEmployees.forEach((emp) => {
+      const rec = todayAttendance.find((r) => r.employee_id === emp.employee_id);
+      if (!rec || rec.status === 'ABSENT') {
+        missing += 1;
+        exceptions.push({
+          employee: emp,
+          record: rec,
+          type: 'MISSING',
+          label: 'No check-in marked yet',
+        });
+        return;
+      }
+
+      checkedIn += 1;
+      const isLate =
+        rec.status === 'LATE' ||
+        evaluatePunctuality(
+          rec.check_in,
+          currentLocation?.shift_start || '09:00',
+          currentLocation?.grace_minutes ?? 15
+        ) === 'LATE';
+
+      if (isLate) {
+        late += 1;
+        exceptions.push({
+          employee: emp,
+          record: rec,
+          type: 'LATE',
+          label: `Late check-in at ${rec.check_in}`,
+        });
+      }
+
+      if (!rec.check_out || rec.check_out === '-') {
+        exceptions.push({
+          employee: emp,
+          record: rec,
+          type: 'OPEN',
+          label: `Checked in at ${rec.check_in} • Open shift`,
+        });
+      }
+    });
+
+    return {
+      scheduled: siteEmployees.length,
+      checkedIn,
+      late,
+      missing,
+      exceptions,
+    };
+  }, [siteEmployees, todayAttendance, currentLocation]);
+
+  const filteredEmployees = useMemo(() => {
+    return siteEmployees.filter((emp) => {
+      const rec = todayAttendance.find((r) => r.employee_id === emp.employee_id);
+      const isCheckedIn = Boolean(rec && rec.status !== 'ABSENT');
+      if (employeeStatusFilter === 'PRESENT' && !isCheckedIn) return false;
+      if (employeeStatusFilter === 'PENDING' && isCheckedIn) return false;
+
+      if (!employeeSearch.trim()) return true;
+      const q = employeeSearch.toLowerCase();
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        emp.designation.toLowerCase().includes(q) ||
+        emp.phone.toLowerCase().includes(q) ||
+        emp.employee_id.toLowerCase().includes(q)
+      );
+    });
+  }, [siteEmployees, todayAttendance, employeeStatusFilter, employeeSearch]);
 
   return (
     <div className="space-y-6">
-      {/* Offline Alert Banner */}
-      {!isOnline && (
-        <div className="p-4 bg-safety-500/12 border border-safety-500/40 rounded-2xl text-storm-900 dark:text-storm-100 flex items-center justify-between text-xs font-semibold backdrop-blur-md">
-          <div className="flex items-center gap-2">
-            <WifiOff className="w-5 h-5 text-safety-500 shrink-0" />
-            <span>
-              Device is currently offline. Reconnect to internet before submitting check-ins to ensure GPS verification syncs properly.
-            </span>
-          </div>
-          <span className="bg-safety-500 text-white px-2.5 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider">
-            Offline
-          </span>
-        </div>
-      )}
-
-      {/* Feedback Banner */}
-      {feedback && (
-        <div
-          className={`p-4 rounded-2xl border backdrop-blur-md flex items-start justify-between shadow-xs transition ${
-            feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
-              : 'bg-red-500/10 border-red-500/30 text-red-900 dark:text-red-200'
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 mt-0.5 shrink-0" />
-            ) : (
-              <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
-            )}
-            <div>
-              <p className="font-bold text-sm">{feedback.message}</p>
-              {feedback.details && (
-                <p className="text-xs mt-1 text-storm-600 dark:text-storm-300 leading-relaxed font-mono">
-                  {feedback.details}
-                </p>
-              )}
-            </div>
-          </div>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-storm-400 hover:text-storm-900 dark:hover:text-white p-1 rounded-lg ml-2 transition"
-            aria-label="Dismiss feedback"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Header Info & Location Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-storm-200 dark:border-white/[0.08]">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-storm-900 dark:text-white">
-            Supervisor Field Portal
-          </h1>
-          <p className="text-sm text-storm-600 dark:text-storm-400 mt-1">
-            Site-based attendance with real-time GPS geofence verification.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Live Shift Clock */}
-          {currentTime && (
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-white/80 dark:bg-matte-900/80 backdrop-blur-md rounded-xl border border-storm-200 dark:border-white/10 text-xs font-mono text-storm-800 dark:text-storm-200 shadow-2xs">
-              <Clock className="w-3.5 h-3.5 text-safety-500 animate-pulse" />
-              <span>
-                {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
-              <span className="text-[10px] text-storm-400 dark:text-storm-500 hidden sm:inline">
-                ({currentTime.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })})
-              </span>
-            </div>
-          )}
-
-          {/* Location Picker */}
-          {allLocations.length > 1 && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-storm-500 dark:text-storm-400 font-semibold uppercase">Site:</span>
+      {/* Page Title & Prominent Self Clock Action First */}
+      <PageHeader
+        title="Supervisor Home"
+        description={
+          currentTime
+            ? `Shift date: ${currentTime.toLocaleDateString([], {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              })} • ${currentTime.toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}`
+            : 'Manage your site shift attendance and verify worker check-ins.'
+        }
+        actions={
+          <>
+            {allLocations.length > 1 && (
               <select
+                aria-label="Select site location"
                 value={currentLocation?.location_id || ''}
                 onChange={(e) => {
                   const found = allLocations.find((l) => l.location_id === e.target.value);
                   if (found) setCurrentLocation(found);
                 }}
-                className="text-xs font-semibold bg-white/80 dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl px-3 py-2 text-storm-900 dark:text-white shadow-2xs focus:ring-2 focus:ring-safety-500 focus:outline-none"
+                className="control-input text-xs font-semibold min-w-[180px]"
               >
                 {allLocations.map((loc) => (
                   <option key={loc.location_id} value={loc.location_id}>
@@ -436,379 +454,494 @@ export default function SupervisorAttendanceClient({
                   </option>
                 ))}
               </select>
-            </div>
-          )}
-        </div>
-      </div>
+            )}
 
-      {/* Geofence Status & GPS Monitor Bar */}
-      {currentLocation ? (
-        <div className="glass-panel p-5 rounded-2xl space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-safety-500" />
-                <h2 className="text-lg font-bold text-storm-900 dark:text-white">
-                  {currentLocation.location_name}
-                </h2>
-              </div>
-              <p className="text-xs text-storm-500 dark:text-storm-400 mt-0.5">{currentLocation.address}</p>
-              <div className="flex items-center gap-3 text-xs text-storm-600 dark:text-storm-300 mt-2 font-mono">
-                <span>Site Center: {currentLocation.latitude}, {currentLocation.longitude}</span>
-                <span>•</span>
-                <span className="font-semibold text-safety-600 dark:text-safety-400">
-                  Allowed Radius: {currentLocation.radius}m
-                </span>
-              </div>
-            </div>
+            {currentLocation && !isSupervisorCheckedIn && (
+              <button
+                type="button"
+                onClick={handleSupervisorCheckIn}
+                disabled={actionLoading === 'supervisor-in'}
+                className="btn-primary"
+              >
+                {actionLoading === 'supervisor-in' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CalendarCheck className="w-4 h-4" />
+                )}
+                <span>Mark my check-in</span>
+              </button>
+            )}
 
-            {/* GPS Range Indicator */}
-            <div className="flex flex-col sm:items-end gap-2">
-              {userCoords ? (
-                <div
-                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border ${
-                    isWithinGeofence
-                      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                      : 'bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/30'
-                  }`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      isWithinGeofence ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
-                    }`}
-                  />
-                  {isWithinGeofence
-                    ? `Within Site Geofence (${distanceToSite}m)`
-                    : `Outside Allowed Radius (${distanceToSite}m / ${currentLocation.radius}m allowed)`}
-                </div>
-              ) : (
-                <div className="text-xs text-storm-400 dark:text-storm-500">GPS location acquiring...</div>
-              )}
+            {currentLocation && isSupervisorCheckedIn && !isSupervisorCheckedOut && (
+              <button
+                type="button"
+                onClick={handleSupervisorCheckOut}
+                disabled={actionLoading === 'supervisor-out'}
+                className="btn-primary"
+              >
+                {actionLoading === 'supervisor-out' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <LogOut className="w-4 h-4" />
+                )}
+                <span>Mark my check-out</span>
+              </button>
+            )}
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => getGpsPosition()}
-                  disabled={gpsLoading}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-storm-700 dark:text-storm-200 hover:text-storm-900 dark:hover:text-white bg-storm-100 dark:bg-matte-800 hover:bg-storm-200 dark:hover:bg-matte-700 px-2.5 py-1.5 rounded-lg border border-storm-200 dark:border-white/10 transition"
-                >
-                  <RefreshCw className={`w-3 h-3 ${gpsLoading ? 'animate-spin' : ''}`} />
-                  Refresh GPS
-                </button>
+            {isSupervisorCheckedOut && (
+              <StatusBadge status="COMPLETED" label="My shift completed" />
+            )}
+          </>
+        }
+      />
 
-                <button
-                  onClick={handleSimulateAtSite}
-                  title="Snap GPS to site coordinates for demo testing"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-safety-600 dark:text-safety-400 bg-safety-500/12 hover:bg-safety-500/20 px-2.5 py-1.5 rounded-lg border border-safety-500/30 transition"
-                >
-                  <LocateFixed className="w-3.5 h-3.5 text-safety-500" />
-                  Simulate At Site
-                </button>
-              </div>
-            </div>
+      {!isOnline && (
+        <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>Device is offline. Reconnect before submitting attendance check-ins.</span>
           </div>
-
-          {/* Leaflet Map Visualizer */}
-          <div className="mt-3">
-            <MapPicker
-              initialLat={currentLocation.latitude}
-              initialLng={currentLocation.longitude}
-              radiusMeters={currentLocation.radius}
-              locationName={currentLocation.location_name}
-              userLocation={userCoords}
-              className="h-56 w-full rounded-xl border border-storm-200 dark:border-white/10"
-            />
-          </div>
-        </div>
-      ) : (
-        <div className="p-8 bg-safety-500/10 border border-safety-500/30 rounded-2xl text-storm-900 dark:text-storm-100 text-sm">
-          No work location is currently assigned to your account. Please ask an Admin to assign you to a site location.
+          <StatusBadge status="PENDING" label="Offline" />
         </div>
       )}
 
-      {/* Grid: Supervisor Self Attendance Card & Site Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Supervisor Self Attendance */}
-        <div className="glass-panel p-5 rounded-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
-            <div className="flex items-center gap-2">
-              <UserCheck className="w-5 h-5 text-safety-500" />
-              <h3 className="font-bold text-storm-900 dark:text-white text-sm">My Supervisor Attendance</h3>
-            </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-storm-400 dark:text-storm-500">
-              Today
-            </span>
-          </div>
+      {feedback && (
+        <FeedbackBanner
+          type={feedback.type}
+          message={feedback.message}
+          details={feedback.details}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
 
-          <div>
-            <div className="text-xs text-storm-500 dark:text-storm-400">Supervisor Name:</div>
-            <div className="text-sm font-bold text-storm-900 dark:text-white">{session.name}</div>
-          </div>
+      {/* 1. Current Site and Shift (+ My Clock Status) */}
+      <section aria-labelledby="current-site-heading" className="glass-panel rounded-2xl p-5 space-y-4">
+        {currentLocation ? (
+          <>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <MapPin className="w-5 h-5 text-[#C2410C] dark:text-[#FF773D] shrink-0" />
+                  <h2 id="current-site-heading" className="text-lg font-bold text-storm-900 dark:text-[#F4F5F7]">
+                    {currentLocation.location_name}
+                  </h2>
+                  <StatusBadge
+                    status={isWithinGeofence ? 'VERIFIED' : userCoords ? 'LATE' : 'PENDING'}
+                    label={
+                      userCoords
+                        ? isWithinGeofence
+                          ? `Inside boundary (${distanceToSite}m)`
+                          : `Outside boundary (${distanceToSite}m / ${currentLocation.radius}m)`
+                        : 'Acquiring GPS'
+                    }
+                  />
+                </div>
+                <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">
+                  {currentLocation.address}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-storm-700 dark:text-[#C5CBD6] font-mono pt-1">
+                  <span>
+                    Shift: <strong>{currentLocation.shift_start || '09:00'} – {currentLocation.shift_end || '18:00'}</strong>
+                  </span>
+                  <span>Grace: {currentLocation.grace_minutes ?? 15}m</span>
+                  <span>Radius: {currentLocation.radius}m</span>
+                  {mySupervisorRecord && (
+                    <span>
+                      Your log: In {mySupervisorRecord.check_in}
+                      {mySupervisorRecord.check_out && mySupervisorRecord.check_out !== '-'
+                        ? ` / Out ${mySupervisorRecord.check_out}`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
 
-          <div className="p-3 bg-storm-100/80 dark:bg-matte-850/90 border border-storm-200 dark:border-white/[0.08] rounded-xl space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="text-storm-500 dark:text-storm-400">Check-In:</span>
-              <span className="font-mono font-semibold text-storm-900 dark:text-white">
-                {mySupervisorRecord ? mySupervisorRecord.check_in : 'Not Checked In'}
-              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => getGpsPosition().catch(() => {})}
+                  disabled={gpsLoading}
+                  className="btn-secondary min-h-[40px] px-3 py-2 text-xs"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${gpsLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh GPS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSimulateAtSite}
+                  className="btn-secondary min-h-[40px] px-3 py-2 text-xs"
+                >
+                  <LocateFixed className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                  <span>Simulate at site</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMap((v) => !v)}
+                  className="btn-ghost min-h-[40px] text-xs"
+                >
+                  <MapIcon className="w-3.5 h-3.5" />
+                  <span>{showMap ? 'Hide map' : 'View map'}</span>
+                </button>
+              </div>
             </div>
-            <div className="flex justify-between">
-              <span className="text-storm-500 dark:text-storm-400">Check-Out:</span>
-              <span className="font-mono font-semibold text-storm-900 dark:text-white">
-                {mySupervisorRecord && mySupervisorRecord.check_out !== '-'
-                  ? mySupervisorRecord.check_out
-                  : 'Pending'}
-              </span>
-            </div>
-          </div>
 
-          {/* Action Button */}
-          {!isSupervisorCheckedIn ? (
-            <button
-              onClick={handleSupervisorCheckIn}
-              disabled={actionLoading === 'supervisor-in'}
-              className="w-full py-2.5 px-4 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {actionLoading === 'supervisor-in' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <CalendarCheck className="w-4 h-4" />
-              )}
-              Mark My Check-In (GPS)
-            </button>
-          ) : !isSupervisorCheckedOut ? (
-            <button
-              onClick={handleSupervisorCheckOut}
-              disabled={actionLoading === 'supervisor-out'}
-              className="w-full py-2.5 px-4 bg-matte-900 hover:bg-matte-800 dark:bg-matte-800 dark:hover:bg-matte-700 text-white border border-white/10 rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {actionLoading === 'supervisor-out' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <LogOut className="w-4 h-4 text-safety-400" />
-              )}
-              Mark My Check-Out
-            </button>
-          ) : (
-            <div className="flex items-center justify-center gap-1.5 py-2.5 bg-emerald-500/12 border border-emerald-500/30 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              <span>Shift Completed for Today</span>
-            </div>
-          )}
+            {showMap && (
+              <div className="pt-2">
+                <MapPicker
+                  initialLat={currentLocation.latitude}
+                  initialLng={currentLocation.longitude}
+                  radiusMeters={currentLocation.radius}
+                  locationName={currentLocation.location_name}
+                  userLocation={userCoords}
+                  className="h-56 w-full rounded-xl border border-storm-200 dark:border-white/10"
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="p-4 text-sm text-storm-700 dark:text-[#C5CBD6]">
+            No work site is currently assigned to your account. Contact an administrator to assign your site.
+          </div>
+        )}
+      </section>
+
+      {/* 2. Today's Roster Status */}
+      <section aria-labelledby="roster-status-heading" className="space-y-3">
+        <h2 id="roster-status-heading" className="text-base font-bold text-storm-900 dark:text-[#F4F5F7]">
+          Today&apos;s roster status
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <KpiCard
+            label="Scheduled"
+            value={rosterSummary.scheduled}
+            hint="Active crew at this site"
+            icon={<Users className="w-4 h-4" />}
+          />
+          <KpiCard
+            label="Checked in"
+            value={rosterSummary.checkedIn}
+            hint="Marked on site today"
+            icon={<UserCheck className="w-4 h-4" />}
+            accent="success"
+          />
+          <KpiCard
+            label="Late"
+            value={rosterSummary.late}
+            hint="Past shift start + grace"
+            icon={<Clock className="w-4 h-4" />}
+            accent="warning"
+          />
+          <KpiCard
+            label="Missing check-in"
+            value={rosterSummary.missing}
+            hint="Pending check-in today"
+            icon={<UserX className="w-4 h-4" />}
+            accent="danger"
+          />
         </div>
+      </section>
 
-        {/* Site Stats */}
-        <div className="md:col-span-2 glass-panel p-5 rounded-2xl flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-safety-500" />
-                <h3 className="font-bold text-storm-900 dark:text-white text-sm">Site Attendance Stats</h3>
-              </div>
-              <span className="text-xs font-bold text-safety-600 dark:text-safety-400 bg-safety-500/12 border border-safety-500/25 px-2.5 py-0.5 rounded-full">
-                {currentLocation?.location_name || 'Site'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4 mt-4">
-              <div className="p-4 bg-storm-100/80 dark:bg-matte-850/90 rounded-xl border border-storm-200 dark:border-white/[0.08] text-center">
-                <span className="text-xs text-storm-500 dark:text-storm-400 font-medium block">Total Assigned</span>
-                <span className="text-2xl font-extrabold text-storm-900 dark:text-white mt-1 block">
-                  {initialEmployees.length}
-                </span>
-              </div>
-              <div className="p-4 bg-emerald-500/10 rounded-xl border border-emerald-500/25 text-center">
-                <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium block">Marked Present</span>
-                <span className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 mt-1 block">{presentCount}</span>
-              </div>
-              <div className="p-4 bg-safety-500/10 rounded-xl border border-safety-500/25 text-center">
-                <span className="text-xs text-safety-700 dark:text-safety-400 font-medium block">Pending Check-In</span>
-                <span className="text-2xl font-extrabold text-safety-600 dark:text-safety-400 mt-1 block">
-                  {Math.max(0, initialEmployees.length - presentCount)}
-                </span>
-              </div>
+      {/* 3. Exceptions to Review */}
+      <section aria-labelledby="exceptions-review-heading" className="glass-panel rounded-2xl overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-storm-200 dark:border-white/[0.08] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D] shrink-0" />
+            <div>
+              <h2 id="exceptions-review-heading" className="text-base font-bold text-storm-900 dark:text-[#F4F5F7]">
+                Exceptions to review
+              </h2>
+              <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">
+                Workers needing check-in, late check-in review, or pending check-out.
+              </p>
             </div>
           </div>
-
-          <div className="mt-4 p-3 bg-storm-100/80 dark:bg-matte-850/90 border border-storm-200 dark:border-white/[0.08] rounded-xl text-xs text-storm-700 dark:text-storm-300 flex items-center justify-between">
-            <span>Only employees within the site radius ({currentLocation?.radius}m) can be checked in.</span>
-            <span className="font-bold font-mono text-safety-600 dark:text-safety-400">
-              Turnout: {initialEmployees.length > 0 ? Math.round((presentCount / initialEmployees.length) * 100) : 0}%
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Employees Attendance List */}
-      <div className="glass-panel rounded-2xl overflow-hidden">
-        <div className="p-5 border-b border-storm-200 dark:border-white/[0.08] flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-storm-900 dark:text-white text-base">Employee Attendance Checklist</h3>
-            <p className="text-xs text-storm-500 dark:text-storm-400">
-              Mark 1-tap GPS verified Check-In and Check-Out for employees on site today.
-            </p>
-          </div>
-          <span className="text-xs text-storm-600 dark:text-storm-300 font-semibold">
-            {presentCount} of {initialEmployees.length} Present
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-storm-100 dark:bg-[#22262C] border border-storm-200 dark:border-white/10">
+            {rosterSummary.exceptions.length}
           </span>
         </div>
 
-        {/* Search & Filter Toolbar */}
-        <div className="p-3 bg-storm-100/60 dark:bg-matte-850/70 border-b border-storm-200 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-storm-400" />
+        {rosterSummary.exceptions.length === 0 ? (
+          <div className="p-6 text-center text-xs text-storm-600 dark:text-[#A3AAB7]">
+            No exceptions for this site today.
+          </div>
+        ) : (
+          <div className="divide-y divide-storm-200 dark:divide-white/[0.06]">
+            {rosterSummary.exceptions.slice(0, 6).map((ex) => {
+              const isLoading =
+                actionLoading === ex.employee.employee_id ||
+                (ex.record && actionLoading === ex.record.attendance_id);
+
+              return (
+                <div
+                  key={`${ex.type}-${ex.employee.employee_id}`}
+                  className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-storm-900 dark:text-[#F4F5F7]">
+                        {ex.employee.name}
+                      </span>
+                      <span className="text-xs font-mono text-storm-500 dark:text-[#A3AAB7]">
+                        {ex.employee.designation}
+                      </span>
+                      <StatusBadge status={ex.type} />
+                    </div>
+                    <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">{ex.label}</p>
+                  </div>
+
+                  {ex.type === 'MISSING' && (
+                    <button
+                      type="button"
+                      onClick={() => handleEmployeeCheckIn(ex.employee)}
+                      disabled={Boolean(isLoading)}
+                      className="btn-primary min-h-[40px] px-3.5 py-2 text-xs shrink-0"
+                    >
+                      {isLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>Check in</span>
+                    </button>
+                  )}
+
+                  {ex.type === 'OPEN' && ex.record && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleEmployeeCheckOut(ex.record!.attendance_id, ex.employee.name)
+                      }
+                      disabled={Boolean(isLoading)}
+                      className="btn-secondary min-h-[40px] px-3.5 py-2 text-xs shrink-0"
+                    >
+                      {isLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <LogOut className="w-3.5 h-3.5" />
+                      )}
+                      <span>Check out</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 4. Recent Check-Ins & Full Worker Roster */}
+      <section aria-labelledby="recent-checkins-heading" className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 id="recent-checkins-heading" className="text-base font-bold text-storm-900 dark:text-[#F4F5F7]">
+            Recent check-ins &amp; worker roster
+          </h2>
+          <span className="text-xs font-semibold text-storm-600 dark:text-[#A3AAB7]">
+            {rosterSummary.checkedIn} of {rosterSummary.scheduled} checked in
+          </span>
+        </div>
+
+        <FilterBar
+          actions={
+            <div className="flex items-center gap-1 bg-storm-100 dark:bg-[#121416] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setEmployeeStatusFilter('ALL')}
+                className={`min-h-[36px] px-3 py-1 text-xs rounded-lg font-semibold transition cursor-pointer ${
+                  employeeStatusFilter === 'ALL'
+                    ? 'bg-white dark:bg-[#22262C] text-storm-900 dark:text-[#F4F5F7] shadow-xs'
+                    : 'text-storm-600 dark:text-[#A3AAB7]'
+                }`}
+              >
+                All ({siteEmployees.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmployeeStatusFilter('PRESENT')}
+                className={`min-h-[36px] px-3 py-1 text-xs rounded-lg font-semibold transition cursor-pointer ${
+                  employeeStatusFilter === 'PRESENT'
+                    ? 'bg-white dark:bg-[#22262C] text-emerald-700 dark:text-emerald-300 shadow-xs'
+                    : 'text-storm-600 dark:text-[#A3AAB7]'
+                }`}
+              >
+                Checked in ({rosterSummary.checkedIn})
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmployeeStatusFilter('PENDING')}
+                className={`min-h-[36px] px-3 py-1 text-xs rounded-lg font-semibold transition cursor-pointer ${
+                  employeeStatusFilter === 'PENDING'
+                    ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                    : 'text-storm-600 dark:text-[#A3AAB7]'
+                }`}
+              >
+                Missing ({rosterSummary.missing})
+              </button>
+            </div>
+          }
+        >
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-storm-400" />
             <input
               type="text"
-              placeholder="Search worker by name, ID, phone..."
+              aria-label="Search site workers"
+              placeholder="Search worker name or ID..."
               value={employeeSearch}
               onChange={(e) => setEmployeeSearch(e.target.value)}
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-matte-900 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white placeholder-storm-400 focus:outline-none focus:ring-2 focus:ring-safety-500"
+              className="control-input w-full pl-10 pr-8 text-xs"
             />
             {employeeSearch && (
               <button
+                type="button"
                 onClick={() => setEmployeeSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-storm-400 hover:text-storm-700 dark:hover:text-white"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-storm-500 hover:text-storm-900 dark:hover:text-white p-1"
+                aria-label="Clear search"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 bg-storm-200/70 dark:bg-matte-900/80 p-1 rounded-xl border border-storm-200 dark:border-white/[0.06]">
-            <button
-              onClick={() => setEmployeeStatusFilter('ALL')}
-              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition ${
-                employeeStatusFilter === 'ALL'
-                  ? 'bg-white dark:bg-matte-800 text-storm-900 dark:text-white shadow-xs font-semibold'
-                  : 'text-storm-600 dark:text-storm-400 hover:text-storm-900 dark:hover:text-white'
-              }`}
-            >
-              All ({initialEmployees.length})
-            </button>
-            <button
-              onClick={() => setEmployeeStatusFilter('PRESENT')}
-              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition ${
-                employeeStatusFilter === 'PRESENT'
-                  ? 'bg-white dark:bg-matte-800 text-emerald-600 dark:text-emerald-400 shadow-xs font-semibold'
-                  : 'text-storm-600 dark:text-storm-400 hover:text-emerald-600'
-              }`}
-            >
-              Present ({presentCount})
-            </button>
-            <button
-              onClick={() => setEmployeeStatusFilter('PENDING')}
-              className={`px-2.5 py-1 text-xs rounded-lg font-medium transition ${
-                employeeStatusFilter === 'PENDING'
-                  ? 'bg-white dark:bg-matte-800 text-safety-600 dark:text-safety-400 shadow-xs font-semibold'
-                  : 'text-storm-600 dark:text-storm-400 hover:text-safety-500'
-              }`}
-            >
-              Pending ({Math.max(0, initialEmployees.length - presentCount)})
-            </button>
+          <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-storm-800 dark:text-[#F4F5F7] bg-white dark:bg-[#121416] border border-storm-300 dark:border-white/15 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useCustomTime}
+              onChange={(e) => setUseCustomTime(e.target.checked)}
+              className="accent-[#C2410C]"
+            />
+            <span>Custom time</span>
+          </label>
+
+          {useCustomTime && (
+            <input
+              type="time"
+              step="1"
+              aria-label="Custom attendance timestamp"
+              value={customTime}
+              onChange={(e) => setCustomTime(e.target.value)}
+              className="control-input text-xs font-mono"
+            />
+          )}
+
+          {session.role === 'ADMIN' && (
+            <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-[#9A2E07] dark:text-[#FFA075] bg-safety-500/10 border border-safety-500/30 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={adminBypassGeofence}
+                onChange={(e) => setAdminBypassGeofence(e.target.checked)}
+                className="accent-[#C2410C]"
+              />
+              <span>Admin GPS override</span>
+            </label>
+          )}
+        </FilterBar>
+
+        <div className="glass-panel rounded-2xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+                <tr>
+                  <th className="px-5 py-3.5">Worker</th>
+                  <th className="px-4 py-3.5">Contact</th>
+                  <th className="px-4 py-3.5">Check-in</th>
+                  <th className="px-4 py-3.5">Check-out</th>
+                  <th className="px-4 py-3.5">Status</th>
+                  <th className="px-5 py-3.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-800 dark:text-[#F4F5F7]">
+                {filteredEmployees.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-12 text-center text-storm-600 dark:text-[#A3AAB7] text-sm">
+                      No workers match your search or status filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredEmployees.map((emp) => {
+                    const record = todayAttendance.find((r) => r.employee_id === emp.employee_id);
+                    const isCheckedIn = Boolean(record && record.status !== 'ABSENT');
+                    const isCheckedOut =
+                      isCheckedIn && Boolean(record?.check_out && record.check_out !== '-');
+                    const isLoading =
+                      actionLoading === emp.employee_id ||
+                      Boolean(record && actionLoading === record.attendance_id);
+
+                    return (
+                      <tr
+                        key={emp.employee_id}
+                        className="hover:bg-storm-50 dark:hover:bg-white/[0.03] transition"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="font-bold text-storm-900 dark:text-[#F4F5F7]">
+                            {emp.name}
+                          </div>
+                          <div className="text-xs text-storm-600 dark:text-[#A3AAB7]">
+                            {emp.designation} • <span className="font-mono">{emp.employee_id}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-xs font-mono text-storm-600 dark:text-[#A3AAB7]">
+                          {emp.phone}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-xs font-mono font-semibold text-storm-900 dark:text-[#F4F5F7]">
+                          {isCheckedIn ? record?.check_in : '—'}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-xs font-mono text-storm-700 dark:text-[#C5CBD6]">
+                          {isCheckedOut ? record?.check_out : '—'}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          <StatusBadge
+                            status={
+                              !isCheckedIn
+                                ? 'MISSING'
+                                : !isCheckedOut && record?.status === 'CHECKED_IN'
+                                ? 'OPEN'
+                                : record?.status || 'PRESENT'
+                            }
+                          />
+                        </td>
+                        <td className="px-5 py-4 text-right whitespace-nowrap">
+                          {!isCheckedIn ? (
+                            <button
+                              type="button"
+                              onClick={() => handleEmployeeCheckIn(emp)}
+                              disabled={isLoading}
+                              className="btn-primary min-h-[38px] px-3.5 py-1.5 text-xs"
+                            >
+                              {isLoading ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>Check in</span>
+                            </button>
+                          ) : !isCheckedOut && record ? (
+                            <button
+                              type="button"
+                              onClick={() => handleEmployeeCheckOut(record.attendance_id, emp.name)}
+                              disabled={isLoading}
+                              className="btn-secondary min-h-[38px] px-3.5 py-1.5 text-xs"
+                            >
+                              {isLoading ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <LogOut className="w-3.5 h-3.5" />
+                              )}
+                              <span>Check out</span>
+                            </button>
+                          ) : (
+                            <span className="text-xs font-semibold text-storm-600 dark:text-[#A3AAB7]">
+                              Done
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-storm-100/70 dark:bg-matte-850/80 text-storm-600 dark:text-storm-400 text-xs font-semibold border-b border-storm-200 dark:border-white/[0.08]">
-              <tr>
-                <th className="px-6 py-3.5">Employee Details</th>
-                <th className="px-6 py-3.5">Contact</th>
-                <th className="px-6 py-3.5">Today Check-In</th>
-                <th className="px-6 py-3.5">Today Check-Out</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-700 dark:text-storm-300">
-              {filteredEmployees.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-storm-400 dark:text-storm-500 text-sm">
-                    {employeeSearch || employeeStatusFilter !== 'ALL'
-                      ? 'No employees match your search or filter criteria.'
-                      : initialEmployees.length === 0
-                      ? 'No employees registered under this location yet.'
-                      : 'No employees found.'}
-                  </td>
-                </tr>
-              ) : (
-                filteredEmployees.map((emp) => {
-                  const record = todayAttendance.find((r) => r.employee_id === emp.employee_id);
-                  const isCheckedIn = !!record;
-                  const isCheckedOut = isCheckedIn && record.check_out && record.check_out !== '-';
-                  const isLoading = actionLoading === emp.employee_id || (record && actionLoading === record.attendance_id);
-
-                  return (
-                    <tr key={emp.employee_id} className="hover:bg-storm-100/50 dark:hover:bg-matte-800/50 transition">
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-storm-900 dark:text-white">{emp.name}</div>
-                        <div className="text-xs text-storm-500 dark:text-storm-400">{emp.designation}</div>
-                        <span className="text-[10px] font-mono text-storm-400 dark:text-storm-500">
-                          {emp.employee_id}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-xs font-mono text-storm-600 dark:text-storm-400">
-                        {emp.phone}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        {isCheckedIn ? (
-                          <div className="flex items-center gap-1.5 text-xs font-mono text-safety-600 dark:text-safety-400 font-semibold">
-                            <Clock className="w-3.5 h-3.5 text-safety-500" />
-                            {record.check_in}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-storm-400 dark:text-storm-500 italic">Not Marked</span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        {isCheckedOut ? (
-                          <div className="flex items-center gap-1.5 text-xs font-mono text-storm-700 dark:text-storm-300">
-                            <Clock className="w-3.5 h-3.5 text-storm-400 dark:text-storm-500" />
-                            {record.check_out}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-storm-400 dark:text-storm-500">-</span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        {!isCheckedIn ? (
-                          <button
-                            onClick={() => handleEmployeeCheckIn(emp)}
-                            disabled={isLoading}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-safety-500 hover:bg-safety-600 text-white rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
-                          >
-                            {isLoading ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            )}
-                            Check-In
-                          </button>
-                        ) : !isCheckedOut ? (
-                          <button
-                            onClick={() => handleEmployeeCheckOut(record.attendance_id, emp.name)}
-                            disabled={isLoading}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-matte-900 hover:bg-matte-800 dark:bg-matte-800 dark:hover:bg-matte-700 text-white border border-white/10 rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
-                          >
-                            {isLoading ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <LogOut className="w-3.5 h-3.5 text-safety-400" />
-                            )}
-                            Check-Out
-                          </button>
-                        ) : (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-storm-100 dark:bg-matte-800 text-storm-700 dark:text-storm-300 border border-storm-200 dark:border-white/10">
-                            Completed
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

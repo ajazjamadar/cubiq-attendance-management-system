@@ -1,0 +1,1070 @@
+'use client';
+
+import React, { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
+import {
+  Employee,
+  User,
+  SiteLocation,
+  AttendanceRecord,
+  SupervisorAttendanceRecord,
+  AttendanceStatus,
+} from '@/types';
+import {
+  adminCreateAttendanceAction,
+  adminUpdateAttendanceAction,
+  adminDeleteAttendanceAction,
+} from '@/app/actions/attendance';
+import { calculateHoursWorked } from '@/lib/attendance-utils';
+import PageHeader from '@/components/ui/PageHeader';
+import FilterBar from '@/components/ui/FilterBar';
+import StatusBadge from '@/components/ui/StatusBadge';
+import FeedbackBanner from '@/components/ui/FeedbackBanner';
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  Clock,
+  Calendar,
+  Users,
+  UserCheck,
+  Search,
+  X,
+  Loader2,
+  Download,
+  Compass,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
+
+interface Props {
+  employees: Employee[];
+  supervisors: User[];
+  locations: SiteLocation[];
+  initialEmployeeAttendance: AttendanceRecord[];
+  initialSupervisorAttendance: SupervisorAttendanceRecord[];
+  initialDate?: string;
+  initialLocation?: string;
+  initialStatus?: string;
+  initialTab?: 'EMPLOYEE' | 'SUPERVISOR';
+}
+
+const PAGE_SIZE = 12;
+
+export default function AdminAttendanceClient({
+  employees,
+  supervisors,
+  locations,
+  initialEmployeeAttendance,
+  initialSupervisorAttendance,
+  initialDate = '',
+  initialLocation = 'ALL',
+  initialStatus = 'ALL',
+  initialTab = 'EMPLOYEE',
+}: Props) {
+  const [empRecords, setEmpRecords] = useState<AttendanceRecord[]>(initialEmployeeAttendance);
+  const [supRecords, setSupRecords] = useState<SupervisorAttendanceRecord[]>(
+    initialSupervisorAttendance
+  );
+
+  const [activeTab, setActiveTab] = useState<'EMPLOYEE' | 'SUPERVISOR'>(initialTab);
+  const [search, setSearch] = useState('');
+  const [dateFilter, setDateFilter] = useState(initialDate);
+  const [locationFilter, setLocationFilter] = useState(initialLocation);
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [page, setPage] = useState(1);
+
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+
+  // Add Attendance Modal State
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [targetType, setTargetType] = useState<'EMPLOYEE' | 'SUPERVISOR'>('EMPLOYEE');
+  const [targetId, setTargetId] = useState(employees[0]?.employee_id || '');
+  const [locationId, setLocationId] = useState(locations[0]?.location_id || '');
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [checkIn, setCheckIn] = useState('09:00');
+  const [checkOut, setCheckOut] = useState('18:00');
+  const [status, setStatus] = useState<AttendanceStatus>('PRESENT');
+  const [notes, setNotes] = useState('');
+
+  // Edit Attendance Modal State
+  const [editingItem, setEditingItem] = useState<{
+    type: 'EMPLOYEE' | 'SUPERVISOR';
+    attendanceId: string;
+    name: string;
+    date: string;
+    checkIn: string;
+    checkOut: string;
+    status?: AttendanceStatus;
+    notes?: string;
+  } | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, search, dateFilter, locationFilter, statusFilter]);
+
+  const empLocMap = useMemo(() => {
+    const m = new Map<string, string>();
+    employees.forEach((e) => m.set(e.employee_id, e.location_id));
+    return m;
+  }, [employees]);
+
+  const locNameByIdMap = useMemo(() => {
+    const m = new Map<string, string>();
+    locations.forEach((l) => m.set(l.location_id, l.location_name));
+    return m;
+  }, [locations]);
+
+  const filteredEmp = useMemo(() => {
+    return empRecords.filter((r) => {
+      if (dateFilter && r.date !== dateFilter) return false;
+      if (locationFilter !== 'ALL') {
+        const mappedLocId = empLocMap.get(r.employee_id);
+        const targetLocName = locNameByIdMap.get(locationFilter);
+        if (mappedLocId !== locationFilter && r.location_name !== targetLocName) {
+          return false;
+        }
+      }
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'OPEN') {
+          if (r.check_out && r.check_out !== '-') return false;
+        } else if (r.status !== statusFilter) {
+          return false;
+        }
+      }
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        r.name.toLowerCase().includes(q) ||
+        r.employee_id.toLowerCase().includes(q) ||
+        (r.location_name && r.location_name.toLowerCase().includes(q))
+      );
+    });
+  }, [empRecords, search, dateFilter, locationFilter, statusFilter, empLocMap, locNameByIdMap]);
+
+  const filteredSup = useMemo(() => {
+    return supRecords.filter((r) => {
+      if (dateFilter && r.date !== dateFilter) return false;
+      if (locationFilter !== 'ALL') {
+        const targetLocName = locNameByIdMap.get(locationFilter);
+        const assignedLoc = locations.find((l) => l.supervisor_id === r.supervisor_id);
+        if (r.location_name !== targetLocName && assignedLoc?.location_id !== locationFilter) {
+          return false;
+        }
+      }
+      if (statusFilter === 'OPEN' && r.check_out && r.check_out !== '-') return false;
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        r.name.toLowerCase().includes(q) ||
+        r.supervisor_id.toLowerCase().includes(q) ||
+        (r.location_name && r.location_name.toLowerCase().includes(q))
+      );
+    });
+  }, [supRecords, search, dateFilter, locationFilter, statusFilter, locNameByIdMap, locations]);
+
+  const activeList = activeTab === 'EMPLOYEE' ? filteredEmp : filteredSup;
+  const totalPages = Math.max(1, Math.ceil(activeList.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedStart = (currentPage - 1) * PAGE_SIZE;
+
+  const paginatedEmp =
+    activeTab === 'EMPLOYEE' ? filteredEmp.slice(paginatedStart, paginatedStart + PAGE_SIZE) : [];
+  const paginatedSup =
+    activeTab === 'SUPERVISOR'
+      ? filteredSup.slice(paginatedStart, paginatedStart + PAGE_SIZE)
+      : [];
+
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    Boolean(dateFilter) ||
+    locationFilter !== 'ALL' ||
+    statusFilter !== 'ALL';
+
+  const clearFilters = () => {
+    setSearch('');
+    setDateFilter('');
+    setLocationFilter('ALL');
+    setStatusFilter('ALL');
+  };
+
+  const openAddModal = (type: 'EMPLOYEE' | 'SUPERVISOR') => {
+    setTargetType(type);
+    setTargetId(
+      type === 'EMPLOYEE' ? employees[0]?.employee_id || '' : supervisors[0]?.user_id || ''
+    );
+    const defaultLoc =
+      locationFilter !== 'ALL'
+        ? locations.find((l) => l.location_id === locationFilter) || locations[0]
+        : locations[0];
+    setLocationId(defaultLoc?.location_id || '');
+    setDate(dateFilter || new Date().toISOString().split('T')[0]);
+    setCheckIn(defaultLoc?.shift_start || '09:00');
+    setCheckOut(defaultLoc?.shift_end || '18:00');
+    setStatus('PRESENT');
+    setNotes('');
+    setModalError(null);
+    setIsAddOpen(true);
+  };
+
+  const handleExportCsv = () => {
+    let csv = '';
+    const dateSlug = dateFilter || 'all';
+
+    if (activeTab === 'EMPLOYEE') {
+      const headers = [
+        'Attendance ID',
+        'Employee ID',
+        'Worker Name',
+        'Site',
+        'Date',
+        'Check-In',
+        'Check-Out',
+        'Hours Worked',
+        'Status',
+        'Notes',
+      ];
+      const rows = filteredEmp.map((r) => {
+        const hrs = calculateHoursWorked(r.check_in, r.check_out);
+        return [
+          r.attendance_id,
+          r.employee_id,
+          `"${r.name.replace(/"/g, '""')}"`,
+          `"${(r.location_name || '').replace(/"/g, '""')}"`,
+          r.date,
+          r.check_in,
+          r.check_out || '-',
+          `"${hrs.formatted}"`,
+          r.status,
+          `"${(r.notes || '').replace(/"/g, '""')}"`,
+        ].join(',');
+      });
+      csv = [headers.join(','), ...rows].join('\n');
+    } else {
+      const headers = [
+        'Attendance ID',
+        'Supervisor ID',
+        'Supervisor Name',
+        'Site',
+        'Date',
+        'Check-In',
+        'Check-Out',
+        'Hours Worked',
+        'Notes',
+      ];
+      const rows = filteredSup.map((r) => {
+        const hrs = calculateHoursWorked(r.check_in, r.check_out);
+        return [
+          r.attendance_id,
+          r.supervisor_id,
+          `"${r.name.replace(/"/g, '""')}"`,
+          `"${(r.location_name || '').replace(/"/g, '""')}"`,
+          r.date,
+          r.check_in,
+          r.check_out || '-',
+          `"${hrs.formatted}"`,
+          `"${(r.notes || '').replace(/"/g, '""')}"`,
+        ].join(',');
+      });
+      csv = [headers.join(','), ...rows].join('\n');
+    }
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cubiq_${activeTab.toLowerCase()}_attendance_${dateSlug}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setModalError(null);
+
+    const res = await adminCreateAttendanceAction({
+      targetType,
+      targetId,
+      locationId,
+      date,
+      checkIn,
+      checkOut: checkOut.trim() || '-',
+      status: targetType === 'EMPLOYEE' ? status : undefined,
+      notes,
+    });
+
+    if (!res.success) {
+      setModalError(res.error || 'Failed to add attendance.');
+      setLoading(false);
+      return;
+    }
+
+    if (res.employeeRecord) {
+      setEmpRecords([res.employeeRecord, ...empRecords]);
+    }
+    if (res.supervisorRecord) {
+      setSupRecords([res.supervisorRecord, ...supRecords]);
+    }
+
+    setFeedback({ type: 'success', msg: 'Attendance record saved.' });
+    setTimeout(() => setFeedback(null), 4000);
+    setIsAddOpen(false);
+    setLoading(false);
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+
+    setLoading(true);
+    setModalError(null);
+
+    const res = await adminUpdateAttendanceAction({
+      targetType: editingItem.type,
+      attendanceId: editingItem.attendanceId,
+      date: editingItem.date,
+      checkIn: editingItem.checkIn,
+      checkOut: editingItem.checkOut.trim() || '-',
+      status: editingItem.status,
+      notes: editingItem.notes,
+    });
+
+    if (!res.success) {
+      setModalError(res.error || 'Failed to update attendance.');
+      setLoading(false);
+      return;
+    }
+
+    if (editingItem.type === 'EMPLOYEE') {
+      setEmpRecords(
+        empRecords.map((r) =>
+          r.attendance_id === editingItem.attendanceId
+            ? {
+                ...r,
+                date: editingItem.date,
+                check_in:
+                  editingItem.checkIn.length === 5 ? `${editingItem.checkIn}:00` : editingItem.checkIn,
+                check_out:
+                  editingItem.checkOut && editingItem.checkOut !== '-'
+                    ? editingItem.checkOut.length === 5
+                      ? `${editingItem.checkOut}:00`
+                      : editingItem.checkOut
+                    : '-',
+                status: editingItem.status || r.status,
+                notes: editingItem.notes,
+              }
+            : r
+        )
+      );
+    } else {
+      setSupRecords(
+        supRecords.map((r) =>
+          r.attendance_id === editingItem.attendanceId
+            ? {
+                ...r,
+                date: editingItem.date,
+                check_in:
+                  editingItem.checkIn.length === 5 ? `${editingItem.checkIn}:00` : editingItem.checkIn,
+                check_out:
+                  editingItem.checkOut && editingItem.checkOut !== '-'
+                    ? editingItem.checkOut.length === 5
+                      ? `${editingItem.checkOut}:00`
+                      : editingItem.checkOut
+                    : '-',
+                notes: editingItem.notes,
+              }
+            : r
+        )
+      );
+    }
+
+    setFeedback({ type: 'success', msg: 'Attendance record updated.' });
+    setTimeout(() => setFeedback(null), 4000);
+    setEditingItem(null);
+    setLoading(false);
+  };
+
+  const handleDelete = async (
+    type: 'EMPLOYEE' | 'SUPERVISOR',
+    attendanceId: string,
+    name: string
+  ) => {
+    if (!window.confirm(`Delete attendance record ${attendanceId} for ${name}?`)) return;
+    const res = await adminDeleteAttendanceAction(type, attendanceId);
+    if (!res.success) {
+      setFeedback({ type: 'error', msg: res.error || 'Failed to delete record.' });
+      return;
+    }
+    if (type === 'EMPLOYEE') {
+      setEmpRecords(empRecords.filter((r) => r.attendance_id !== attendanceId));
+    } else {
+      setSupRecords(supRecords.filter((r) => r.attendance_id !== attendanceId));
+    }
+    setFeedback({ type: 'success', msg: `Deleted attendance record ${attendanceId}.` });
+    setTimeout(() => setFeedback(null), 3500);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* 1. Page Header & Primary Action */}
+      <PageHeader
+        title="Attendance"
+        description="Review check-ins, resolve exceptions, adjust shift timings, or export site logs."
+        actions={
+          <>
+            <Link href="/supervisor" className="btn-secondary">
+              <Compass className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <span>Field Portal</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => openAddModal(activeTab)}
+              className="btn-primary"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Attendance</span>
+            </button>
+          </>
+        }
+      />
+
+      {feedback && (
+        <FeedbackBanner
+          type={feedback.type}
+          message={feedback.msg}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
+
+      {/* 2. Filters & Export Bar */}
+      <FilterBar
+        actions={
+          <>
+            {hasActiveFilters && (
+              <button type="button" onClick={clearFilters} className="btn-ghost">
+                Clear filters
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={activeList.length === 0}
+              className="btn-secondary"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
+            </button>
+          </>
+        }
+      >
+        {/* Role Tab Toggle */}
+        <div
+          role="tablist"
+          aria-label="Attendance record type"
+          className="inline-flex items-center gap-1 bg-storm-100 dark:bg-[#121416] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'EMPLOYEE'}
+            onClick={() => setActiveTab('EMPLOYEE')}
+            className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              activeTab === 'EMPLOYEE'
+                ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                : 'text-storm-600 dark:text-[#A3AAB7] hover:text-storm-900 dark:hover:text-white'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Workers ({empRecords.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'SUPERVISOR'}
+            onClick={() => setActiveTab('SUPERVISOR')}
+            className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              activeTab === 'SUPERVISOR'
+                ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                : 'text-storm-600 dark:text-[#A3AAB7] hover:text-storm-900 dark:hover:text-white'
+            }`}
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            <span>Supervisors ({supRecords.length})</span>
+          </button>
+        </div>
+
+        {/* Date Filter */}
+        <div className="flex items-center gap-1.5">
+          <Calendar className="w-4 h-4 text-storm-500 dark:text-[#A3AAB7] shrink-0" />
+          <input
+            type="date"
+            aria-label="Filter by date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="control-input text-xs w-40"
+          />
+        </div>
+
+        {/* Site Filter */}
+        <select
+          aria-label="Filter by site"
+          value={locationFilter}
+          onChange={(e) => setLocationFilter(e.target.value)}
+          className="control-input text-xs min-w-[160px]"
+        >
+          <option value="ALL">All sites ({locations.length})</option>
+          {locations.map((loc) => (
+            <option key={loc.location_id} value={loc.location_id}>
+              {loc.location_name}
+            </option>
+          ))}
+        </select>
+
+        {/* Status Filter */}
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="control-input text-xs min-w-[150px]"
+        >
+          <option value="ALL">All statuses</option>
+          <option value="PRESENT">Present</option>
+          <option value="LATE">Late</option>
+          <option value="HALF_DAY">Half day</option>
+          <option value="CHECKED_IN">Checked in</option>
+          <option value="OPEN">Open shift (no check-out)</option>
+          <option value="ABSENT">Absent</option>
+        </select>
+
+        {/* Worker Search */}
+        <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-storm-400" />
+          <input
+            type="text"
+            aria-label="Search worker or site"
+            placeholder="Search worker name or ID..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="control-input w-full pl-10 pr-8 text-xs"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-storm-500 hover:text-storm-900 dark:hover:text-white p-1"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </FilterBar>
+
+      {/* 3. Attendance Table */}
+      <div className="glass-panel rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+              <tr>
+                <th className="px-5 py-3.5">{activeTab === 'EMPLOYEE' ? 'Worker' : 'Supervisor'}</th>
+                <th className="px-4 py-3.5">Site</th>
+                <th className="px-4 py-3.5">Check-in</th>
+                <th className="px-4 py-3.5">Check-out</th>
+                <th className="px-4 py-3.5">Hours</th>
+                <th className="px-4 py-3.5">Status</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-800 dark:text-[#F4F5F7]">
+              {activeTab === 'EMPLOYEE' ? (
+                paginatedEmp.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-storm-600 dark:text-[#A3AAB7] text-sm">
+                      No attendance records match the current filters.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedEmp.map((rec) => {
+                    const hrs = calculateHoursWorked(rec.check_in, rec.check_out);
+                    const hasOpenCheckout = !rec.check_out || rec.check_out === '-';
+                    return (
+                      <tr
+                        key={rec.attendance_id}
+                        className="hover:bg-storm-50 dark:hover:bg-white/[0.03] transition"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="font-bold text-storm-900 dark:text-[#F4F5F7]">
+                            {rec.name}
+                          </div>
+                          <div className="text-xs text-storm-600 dark:text-[#A3AAB7] font-mono mt-0.5">
+                            {rec.employee_id} • {rec.date}
+                          </div>
+                          {rec.notes && (
+                            <div className="text-xs text-storm-600 dark:text-[#A3AAB7] mt-0.5">
+                              {rec.notes}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 text-xs font-medium text-storm-700 dark:text-[#C5CBD6]">
+                          {rec.location_name || 'Unassigned'}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-xs font-mono font-semibold text-storm-900 dark:text-[#F4F5F7]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                            {rec.check_in}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-xs font-mono text-storm-700 dark:text-[#C5CBD6]">
+                          {hasOpenCheckout ? 'Pending' : rec.check_out}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-xs font-mono text-storm-800 dark:text-[#F4F5F7]">
+                          {hrs.formatted}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          <StatusBadge
+                            status={hasOpenCheckout && rec.status === 'CHECKED_IN' ? 'OPEN' : rec.status}
+                          />
+                        </td>
+                        <td className="px-5 py-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setModalError(null);
+                                setEditingItem({
+                                  type: 'EMPLOYEE',
+                                  attendanceId: rec.attendance_id,
+                                  name: rec.name,
+                                  date: rec.date,
+                                  checkIn: rec.check_in,
+                                  checkOut: rec.check_out || '-',
+                                  status: rec.status,
+                                  notes: rec.notes || '',
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg border border-storm-300 dark:border-white/15 hover:bg-storm-100 dark:hover:bg-white/[0.06] transition cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete('EMPLOYEE', rec.attendance_id, rec.name)}
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg border border-red-300 dark:border-red-500/35 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 transition cursor-pointer"
+                              aria-label={`Delete record for ${rec.name}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Delete</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )
+              ) : paginatedSup.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-storm-600 dark:text-[#A3AAB7] text-sm">
+                    No supervisor attendance records match the current filters.
+                  </td>
+                </tr>
+              ) : (
+                paginatedSup.map((rec) => {
+                  const hrs = calculateHoursWorked(rec.check_in, rec.check_out);
+                  const hasOpenCheckout = !rec.check_out || rec.check_out === '-';
+                  return (
+                    <tr
+                      key={rec.attendance_id}
+                      className="hover:bg-storm-50 dark:hover:bg-white/[0.03] transition"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="font-bold text-storm-900 dark:text-[#F4F5F7]">
+                          {rec.name}
+                        </div>
+                        <div className="text-xs text-storm-600 dark:text-[#A3AAB7] font-mono mt-0.5">
+                          {rec.supervisor_id} • {rec.date}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 text-xs font-medium text-storm-700 dark:text-[#C5CBD6]">
+                        {rec.location_name || 'Unassigned'}
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-xs font-mono font-semibold text-storm-900 dark:text-[#F4F5F7]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                          {rec.check_in}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-xs font-mono text-storm-700 dark:text-[#C5CBD6]">
+                        {hasOpenCheckout ? 'Pending' : rec.check_out}
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-xs font-mono text-storm-800 dark:text-[#F4F5F7]">
+                        {hrs.formatted}
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap">
+                        <StatusBadge status={hasOpenCheckout ? 'OPEN' : 'VERIFIED'} />
+                      </td>
+                      <td className="px-5 py-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModalError(null);
+                              setEditingItem({
+                                type: 'SUPERVISOR',
+                                attendanceId: rec.attendance_id,
+                                name: rec.name,
+                                date: rec.date,
+                                checkIn: rec.check_in,
+                                checkOut: rec.check_out || '-',
+                                notes: rec.notes || '',
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg border border-storm-300 dark:border-white/15 hover:bg-storm-100 dark:hover:bg-white/[0.06] transition cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete('SUPERVISOR', rec.attendance_id, rec.name)}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg border border-red-300 dark:border-red-500/35 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 transition cursor-pointer"
+                            aria-label={`Delete record for ${rec.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Delete</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* 4. Pagination */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+        <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">
+          Showing{' '}
+          <strong className="text-storm-900 dark:text-[#F4F5F7]">
+            {activeList.length === 0 ? 0 : paginatedStart + 1}
+          </strong>
+          –
+          <strong className="text-storm-900 dark:text-[#F4F5F7]">
+            {Math.min(paginatedStart + PAGE_SIZE, activeList.length)}
+          </strong>{' '}
+          of <strong className="text-storm-900 dark:text-[#F4F5F7]">{activeList.length}</strong> records
+        </p>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="btn-secondary min-h-[40px] px-3 py-1.5 text-xs"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Previous</span>
+          </button>
+          <span className="text-xs font-mono font-semibold text-storm-700 dark:text-[#F4F5F7] px-2">
+            Page {currentPage} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={currentPage >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            className="btn-secondary min-h-[40px] px-3 py-1.5 text-xs"
+          >
+            <span>Next</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Modal: Add Custom Attendance */}
+      {isAddOpen && (
+        <div
+          className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
+              <h2 className="font-bold text-storm-900 dark:text-[#F4F5F7] text-base">
+                Add {targetType === 'EMPLOYEE' ? 'Worker' : 'Supervisor'} Attendance
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsAddOpen(false)}
+                className="p-1.5 rounded-lg text-storm-500 hover:text-storm-900 dark:text-[#A3AAB7] dark:hover:text-white"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddSubmit} className="space-y-4">
+              {modalError && <FeedbackBanner type="error" message={modalError} />}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                  {targetType === 'EMPLOYEE' ? 'Worker' : 'Supervisor'} *
+                </label>
+                <select
+                  required
+                  value={targetId}
+                  onChange={(e) => setTargetId(e.target.value)}
+                  className="control-input w-full"
+                >
+                  {targetType === 'EMPLOYEE'
+                    ? employees.map((emp) => (
+                        <option key={emp.employee_id} value={emp.employee_id}>
+                          {emp.name} ({emp.employee_id})
+                        </option>
+                      ))
+                    : supervisors.map((sup) => (
+                        <option key={sup.user_id} value={sup.user_id}>
+                          {sup.name} ({sup.username})
+                        </option>
+                      ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                  Work Site *
+                </label>
+                <select
+                  required
+                  value={locationId}
+                  onChange={(e) => setLocationId(e.target.value)}
+                  className="control-input w-full"
+                >
+                  {locations.map((loc) => (
+                    <option key={loc.location_id} value={loc.location_id}>
+                      {loc.location_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Check-in *
+                  </label>
+                  <input
+                    type="time"
+                    step="1"
+                    required
+                    value={checkIn}
+                    onChange={(e) => setCheckIn(e.target.value)}
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Check-out
+                  </label>
+                  <input
+                    type="time"
+                    step="1"
+                    value={checkOut === '-' ? '' : checkOut}
+                    onChange={(e) => setCheckOut(e.target.value)}
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              {targetType === 'EMPLOYEE' && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Status
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as AttendanceStatus)}
+                    className="control-input w-full"
+                  >
+                    <option value="PRESENT">Present</option>
+                    <option value="LATE">Late</option>
+                    <option value="HALF_DAY">Half day</option>
+                    <option value="CHECKED_IN">Checked in</option>
+                    <option value="ABSENT">Absent</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                  Notes
+                </label>
+                <input
+                  type="text"
+                  placeholder="Optional correction reason or shift note"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="control-input w-full text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-storm-200 dark:border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen(false)}
+                  className="btn-ghost"
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={loading} className="btn-primary">
+                  {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Save Attendance</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Attendance Timing */}
+      {editingItem && (
+        <div
+          className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="glass-modal rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
+              <h2 className="font-bold text-storm-900 dark:text-[#F4F5F7] text-base">
+                Review Timing: {editingItem.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="p-1.5 rounded-lg text-storm-500 hover:text-storm-900 dark:text-[#A3AAB7] dark:hover:text-white"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              {modalError && <FeedbackBanner type="error" message={modalError} />}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                  Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editingItem.date}
+                  onChange={(e) => setEditingItem({ ...editingItem, date: e.target.value })}
+                  className="control-input w-full font-mono text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Check-in *
+                  </label>
+                  <input
+                    type="time"
+                    step="1"
+                    required
+                    value={editingItem.checkIn}
+                    onChange={(e) => setEditingItem({ ...editingItem, checkIn: e.target.value })}
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Check-out
+                  </label>
+                  <input
+                    type="time"
+                    step="1"
+                    value={editingItem.checkOut === '-' ? '' : editingItem.checkOut}
+                    onChange={(e) =>
+                      setEditingItem({ ...editingItem, checkOut: e.target.value || '-' })
+                    }
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              {editingItem.type === 'EMPLOYEE' && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Status
+                  </label>
+                  <select
+                    value={editingItem.status || 'PRESENT'}
+                    onChange={(e) =>
+                      setEditingItem({ ...editingItem, status: e.target.value as AttendanceStatus })
+                    }
+                    className="control-input w-full"
+                  >
+                    <option value="PRESENT">Present</option>
+                    <option value="LATE">Late</option>
+                    <option value="HALF_DAY">Half day</option>
+                    <option value="CHECKED_IN">Checked in</option>
+                    <option value="ABSENT">Absent</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                  Notes
+                </label>
+                <input
+                  type="text"
+                  placeholder="Optional correction note"
+                  value={editingItem.notes || ''}
+                  onChange={(e) => setEditingItem({ ...editingItem, notes: e.target.value })}
+                  className="control-input w-full text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-storm-200 dark:border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="btn-ghost"
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={loading} className="btn-primary">
+                  {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

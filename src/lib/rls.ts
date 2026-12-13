@@ -1,0 +1,55 @@
+import { getSession } from './auth';
+import { getAllLocations, getAllEmployees } from './db';
+import { AuthSession } from '@/types';
+
+/**
+ * Row-Level Security (RLS) Authorization Guards.
+ * Enforces role and site-level access boundaries on server actions and queries.
+ */
+
+export async function requireAuthSession(): Promise<AuthSession> {
+  const session = await getSession();
+  if (!session) {
+    throw new Error('Unauthorized: Please sign in to perform this action.');
+  }
+  return session;
+}
+
+export async function requireAdminSession(): Promise<AuthSession> {
+  const session = await requireAuthSession();
+  if (session.role !== 'ADMIN') {
+    throw new Error('Forbidden: Administrator privileges are required.');
+  }
+  return session;
+}
+
+/**
+ * Resolves the authoritative assigned location ID for a supervisor from the database
+ * (preventing stale/tampered client location IDs from bypassing row-level ownership).
+ */
+export async function getAuthorizedLocationIds(session: AuthSession): Promise<string[] | 'ALL'> {
+  if (session.role === 'ADMIN') return 'ALL';
+  const locations = await getAllLocations();
+  const owned = locations
+    .filter((l) => l.supervisor_id === session.user_id)
+    .map((l) => l.location_id);
+  return owned;
+}
+
+export async function assertCanAccessLocation(session: AuthSession, locationId: string): Promise<void> {
+  if (session.role === 'ADMIN') return;
+  const allowed = await getAuthorizedLocationIds(session);
+  if (allowed !== 'ALL' && !allowed.includes(locationId)) {
+    throw new Error('Row-Level Security: You do not have access to this site location.');
+  }
+}
+
+export async function assertCanAccessEmployee(session: AuthSession, employeeId: string): Promise<void> {
+  if (session.role === 'ADMIN') return;
+  const employees = await getAllEmployees();
+  const emp = employees.find((e) => e.employee_id === employeeId);
+  if (!emp) {
+    throw new Error('Employee record not found.');
+  }
+  await assertCanAccessLocation(session, emp.location_id);
+}

@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import AnalyticsTracker from '@/components/AnalyticsTracker';
+import ErrorTrackerInit from '@/components/ErrorTrackerInit';
 
 export const viewport: Viewport = {
   themeColor: [
@@ -93,6 +95,8 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased text-storm-900 dark:text-storm-50 bg-storm-50 dark:bg-matte-950 selection:bg-safety-500 selection:text-white transition-colors duration-200">
+        <AnalyticsTracker />
+        <ErrorTrackerInit />
         {children}
       </body>
     </html>

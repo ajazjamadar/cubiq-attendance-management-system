@@ -5,6 +5,10 @@ import {
   AttendanceRecord,
   SupervisorAttendanceRecord,
   UserStatus,
+  ApiKeyRecord,
+  AnalyticsEvent,
+  ErrorLogRecord,
+  DatabaseBackup,
 } from '@/types';
 import {
   isSqlConfigured,
@@ -12,20 +16,38 @@ import {
   sqlGetAllUsers,
   sqlCreateUser,
   sqlUpdateUserStatus,
+  sqlDeleteUser,
   sqlGetAllLocations,
   sqlGetLocationById,
   sqlCreateLocation,
+  sqlUpdateLocation,
+  sqlDeleteLocation,
   sqlAssignSupervisorToLocation,
   sqlGetAllEmployees,
   sqlGetEmployeesByLocation,
   sqlCreateEmployee,
   sqlUpdateEmployee,
+  sqlDeleteEmployee,
   sqlGetAttendanceRecords,
   sqlRecordEmployeeCheckIn,
   sqlRecordEmployeeCheckOut,
+  sqlUpdateAttendanceRecord,
+  sqlDeleteAttendanceRecord,
   sqlGetSupervisorAttendanceRecords,
   sqlRecordSupervisorCheckIn,
   sqlRecordSupervisorCheckOut,
+  sqlUpdateSupervisorAttendanceRecord,
+  sqlDeleteSupervisorAttendanceRecord,
+  sqlGetApiKeys,
+  sqlCreateApiKey,
+  sqlRevokeApiKey,
+  sqlTouchApiKeyUsage,
+  sqlGetAnalyticsEvents,
+  sqlRecordAnalyticsEvent,
+  sqlGetErrorLogs,
+  sqlRecordErrorLog,
+  sqlClearErrorLogs,
+  sqlRestoreBackup,
 } from './sql';
 import {
   isGoogleSheetsConfigured,
@@ -33,6 +55,7 @@ import {
   readTabRows,
   appendTabRow,
   updateTabRow,
+  deleteTabRow,
   initializeSpreadsheetTabs,
 } from './sheets';
 import {
@@ -40,20 +63,38 @@ import {
   fileGetAllUsers,
   fileCreateUser,
   fileUpdateUserStatus,
+  fileDeleteUser,
   fileGetAllLocations,
   fileGetLocationById,
   fileCreateLocation,
+  fileUpdateLocation,
+  fileDeleteLocation,
   fileAssignSupervisorToLocation,
   fileGetAllEmployees,
   fileGetEmployeesByLocation,
   fileCreateEmployee,
   fileUpdateEmployee,
+  fileDeleteEmployee,
   fileGetAttendanceRecords,
   fileRecordEmployeeCheckIn,
   fileRecordEmployeeCheckOut,
+  fileUpdateAttendanceRecord,
+  fileDeleteAttendanceRecord,
   fileGetSupervisorAttendanceRecords,
   fileRecordSupervisorCheckIn,
   fileRecordSupervisorCheckOut,
+  fileUpdateSupervisorAttendanceRecord,
+  fileDeleteSupervisorAttendanceRecord,
+  fileGetApiKeys,
+  fileCreateApiKey,
+  fileRevokeApiKey,
+  fileTouchApiKeyUsage,
+  fileGetAnalyticsEvents,
+  fileRecordAnalyticsEvent,
+  fileGetErrorLogs,
+  fileRecordErrorLog,
+  fileClearErrorLogs,
+  fileRestoreAllData,
 } from './file-store';
 import { getSeedData } from './seed';
 
@@ -65,7 +106,6 @@ export function getStorageMode(): StorageDriverType {
   if (driver === 'sql' || driver === 'postgres') return 'postgres_sql';
   if (driver === 'file' || driver === 'local') return 'local_file';
 
-  // Auto mode: if Google Sheets credentials are provided, use Google Sheets!
   if (isGoogleSheetsConfigured()) return 'google_sheets';
   if (isSqlConfigured()) return 'postgres_sql';
   return 'local_file';
@@ -98,10 +138,10 @@ export async function findUserByUsername(username: string): Promise<User | null>
         return {
           user_id: r[0] || '',
           name: r[1] || '',
-          role: (r[2] as any) || 'SUPERVISOR',
+          role: (r[2] as User['role']) || 'SUPERVISOR',
           username: r[3] || '',
           password_hash: r[4] || '',
-          status: (r[5] as any) || 'ACTIVE',
+          status: (r[5] as UserStatus) || 'ACTIVE',
         };
       }
     }
@@ -114,7 +154,6 @@ export async function findUserByUsername(username: string): Promise<User | null>
     }
     return null;
   }
-  // Local persistent file store
   return await fileFindUserByUsername(username);
 }
 
@@ -136,10 +175,10 @@ export async function getAllUsers(): Promise<User[]> {
     return rows.map((r) => ({
       user_id: r[0] || '',
       name: r[1] || '',
-      role: (r[2] as any) || 'SUPERVISOR',
+      role: (r[2] as User['role']) || 'SUPERVISOR',
       username: r[3] || '',
       password_hash: r[4] || '',
-      status: (r[5] as any) || 'ACTIVE',
+      status: (r[5] as UserStatus) || 'ACTIVE',
     }));
   }
   return await fileGetAllUsers();
@@ -188,6 +227,33 @@ export async function updateUserStatus(userId: string, status: UserStatus): Prom
   await fileUpdateUserStatus(userId, status);
 }
 
+export async function deleteUser(userId: string): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlDeleteUser(userId);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.USERS);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === userId) {
+        await deleteTabRow(TABS.USERS, i + 2);
+        break;
+      }
+    }
+    const locRows = await readTabRows(TABS.LOCATIONS);
+    for (let i = 0; i < locRows.length; i++) {
+      if (locRows[i][6] === userId) {
+        const updated = [...locRows[i]];
+        updated[6] = '';
+        await updateTabRow(TABS.LOCATIONS, i + 2, updated);
+      }
+    }
+    return;
+  }
+  await fileDeleteUser(userId);
+}
+
 // ==========================================
 // LOCATION REPOSITORY
 // ==========================================
@@ -219,6 +285,11 @@ export async function getAllLocations(): Promise<SiteLocation[]> {
       supervisor_id: r[6] || '',
       supervisor_name: userMap.get(r[6] || '') || 'Unassigned',
       status: 'ACTIVE',
+      shift_start: r[7] || '09:00',
+      shift_end: r[8] || '18:00',
+      grace_minutes: r[9] ? parseInt(r[9], 10) : 15,
+      full_day_hours: r[10] ? parseFloat(r[10]) : 7,
+      half_day_hours: r[11] ? parseFloat(r[11]) : 4,
     }));
   }
   return await fileGetAllLocations();
@@ -252,10 +323,66 @@ export async function createLocation(location: SiteLocation): Promise<void> {
       location.longitude,
       location.radius,
       location.supervisor_id || '',
+      location.shift_start || '09:00',
+      location.shift_end || '18:00',
+      location.grace_minutes ?? 15,
+      location.full_day_hours ?? 7,
+      location.half_day_hours ?? 4,
     ]);
     return;
   }
   await fileCreateLocation(location);
+}
+
+export async function updateLocation(location: SiteLocation): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlUpdateLocation(location);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.LOCATIONS);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === location.location_id) {
+        await updateTabRow(TABS.LOCATIONS, i + 2, [
+          location.location_id,
+          location.location_name,
+          location.address,
+          location.latitude,
+          location.longitude,
+          location.radius,
+          location.supervisor_id || '',
+          location.shift_start || '09:00',
+          location.shift_end || '18:00',
+          location.grace_minutes ?? 15,
+          location.full_day_hours ?? 7,
+          location.half_day_hours ?? 4,
+        ]);
+        return;
+      }
+    }
+    return;
+  }
+  await fileUpdateLocation(location);
+}
+
+export async function deleteLocation(locationId: string): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlDeleteLocation(locationId);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.LOCATIONS);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === locationId) {
+        await deleteTabRow(TABS.LOCATIONS, i + 2);
+        return;
+      }
+    }
+    return;
+  }
+  await fileDeleteLocation(locationId);
 }
 
 export async function assignSupervisorToLocation(
@@ -311,7 +438,7 @@ export async function getAllEmployees(): Promise<Employee[]> {
       designation: r[3] || '',
       location_id: r[4] || '',
       location_name: locMap.get(r[4] || '') || 'Unknown Site',
-      status: (r[5] as any) || 'ACTIVE',
+      status: (r[5] as UserStatus) || 'ACTIVE',
     }));
   }
   return await fileGetAllEmployees();
@@ -377,6 +504,25 @@ export async function updateEmployee(emp: Employee): Promise<void> {
   await fileUpdateEmployee(emp);
 }
 
+export async function deleteEmployee(employeeId: string): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlDeleteEmployee(employeeId);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.EMPLOYEES);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === employeeId) {
+        await deleteTabRow(TABS.EMPLOYEES, i + 2);
+        return;
+      }
+    }
+    return;
+  }
+  await fileDeleteEmployee(employeeId);
+}
+
 // ==========================================
 // ATTENDANCE REPOSITORY (EMPLOYEES)
 // ==========================================
@@ -398,7 +544,8 @@ export async function getAttendanceRecords(date?: string): Promise<AttendanceRec
       check_out: r[5] || '-',
       latitude: parseFloat(r[6]) || 0,
       longitude: parseFloat(r[7]) || 0,
-      status: (r[8] as any) || 'PRESENT',
+      status: (r[8] as AttendanceRecord['status']) || 'PRESENT',
+      location_name: r[9] || undefined,
     }));
 
     if (date) {
@@ -427,6 +574,7 @@ export async function recordEmployeeCheckIn(record: AttendanceRecord): Promise<v
       record.latitude,
       record.longitude,
       record.status,
+      record.location_name || '',
     ]);
     return;
   }
@@ -458,6 +606,52 @@ export async function recordEmployeeCheckOut(
   await fileRecordEmployeeCheckOut(attendanceId, checkOutTime);
 }
 
+export async function updateAttendanceRecord(
+  record: Partial<AttendanceRecord> & { attendance_id: string }
+): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlUpdateAttendanceRecord(record);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.ATTENDANCE);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === record.attendance_id) {
+        const updated = [...rows[i]];
+        if (record.date) updated[3] = record.date;
+        if (record.check_in) updated[4] = record.check_in;
+        if (record.check_out) updated[5] = record.check_out;
+        if (record.status) updated[8] = record.status;
+        if (record.location_name) updated[9] = record.location_name;
+        await updateTabRow(TABS.ATTENDANCE, i + 2, updated);
+        return;
+      }
+    }
+    return;
+  }
+  await fileUpdateAttendanceRecord(record);
+}
+
+export async function deleteAttendanceRecord(attendanceId: string): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlDeleteAttendanceRecord(attendanceId);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.ATTENDANCE);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === attendanceId) {
+        await deleteTabRow(TABS.ATTENDANCE, i + 2);
+        return;
+      }
+    }
+    return;
+  }
+  await fileDeleteAttendanceRecord(attendanceId);
+}
+
 // ==========================================
 // SUPERVISOR ATTENDANCE REPOSITORY
 // ==========================================
@@ -481,6 +675,7 @@ export async function getSupervisorAttendanceRecords(
       check_out: r[5] || '-',
       latitude: parseFloat(r[6]) || 0,
       longitude: parseFloat(r[7]) || 0,
+      location_name: r[8] || undefined,
     }));
 
     if (date) {
@@ -510,6 +705,7 @@ export async function recordSupervisorCheckIn(
       record.check_out || '-',
       record.latitude,
       record.longitude,
+      record.location_name || '',
     ]);
     return;
   }
@@ -539,4 +735,166 @@ export async function recordSupervisorCheckOut(
     return;
   }
   await fileRecordSupervisorCheckOut(attendanceId, checkOutTime);
+}
+
+export async function updateSupervisorAttendanceRecord(
+  record: Partial<SupervisorAttendanceRecord> & { attendance_id: string }
+): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlUpdateSupervisorAttendanceRecord(record);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.SUPERVISOR_ATTENDANCE);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === record.attendance_id) {
+        const updated = [...rows[i]];
+        if (record.date) updated[3] = record.date;
+        if (record.check_in) updated[4] = record.check_in;
+        if (record.check_out) updated[5] = record.check_out;
+        if (record.location_name) updated[8] = record.location_name;
+        await updateTabRow(TABS.SUPERVISOR_ATTENDANCE, i + 2, updated);
+        return;
+      }
+    }
+    return;
+  }
+  await fileUpdateSupervisorAttendanceRecord(record);
+}
+
+export async function deleteSupervisorAttendanceRecord(attendanceId: string): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlDeleteSupervisorAttendanceRecord(attendanceId);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.SUPERVISOR_ATTENDANCE);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === attendanceId) {
+        await deleteTabRow(TABS.SUPERVISOR_ATTENDANCE, i + 2);
+        return;
+      }
+    }
+    return;
+  }
+  await fileDeleteSupervisorAttendanceRecord(attendanceId);
+}
+
+// ==========================================
+// API KEYS, ANALYTICS & ERROR LOGS
+// ==========================================
+
+export async function getApiKeys(): Promise<ApiKeyRecord[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetApiKeys();
+  }
+  return await fileGetApiKeys();
+}
+
+export async function createApiKeyRecord(record: ApiKeyRecord): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlCreateApiKey(record);
+    return;
+  }
+  await fileCreateApiKey(record);
+}
+
+export async function revokeApiKeyRecord(keyId: string): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlRevokeApiKey(keyId);
+    return;
+  }
+  await fileRevokeApiKey(keyId);
+}
+
+export async function touchApiKeyUsage(keyId: string): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlTouchApiKeyUsage(keyId);
+    return;
+  }
+  await fileTouchApiKeyUsage(keyId);
+}
+
+export async function getAnalyticsEvents(): Promise<AnalyticsEvent[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetAnalyticsEvents();
+  }
+  return await fileGetAnalyticsEvents();
+}
+
+export async function recordAnalyticsEvent(ev: AnalyticsEvent): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlRecordAnalyticsEvent(ev);
+    return;
+  }
+  await fileRecordAnalyticsEvent(ev);
+}
+
+export async function getErrorLogs(): Promise<ErrorLogRecord[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetErrorLogs();
+  }
+  return await fileGetErrorLogs();
+}
+
+export async function recordErrorLog(log: ErrorLogRecord): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlRecordErrorLog(log);
+    return;
+  }
+  await fileRecordErrorLog(log);
+}
+
+export async function clearErrorLogs(): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlClearErrorLogs();
+    return;
+  }
+  await fileClearErrorLogs();
+}
+
+// ==========================================
+// DATABASE BACKUP & RESTORE
+// ==========================================
+
+export async function exportDatabaseBackup(exportedBy: string): Promise<DatabaseBackup> {
+  const [users, locations, employees, attendance, supervisorAttendance] = await Promise.all([
+    getAllUsers(),
+    getAllLocations(),
+    getAllEmployees(),
+    getAttendanceRecords(),
+    getSupervisorAttendanceRecords(),
+  ]);
+
+  return {
+    version: '2.0',
+    exported_at: new Date().toISOString(),
+    exported_by: exportedBy,
+    storage_driver: getStorageMode(),
+    counts: {
+      users: users.length,
+      locations: locations.length,
+      employees: employees.length,
+      attendance: attendance.length,
+      supervisorAttendance: supervisorAttendance.length,
+    },
+    data: {
+      users,
+      locations,
+      employees,
+      attendance,
+      supervisorAttendance,
+    },
+  };
+}
+
+export async function restoreDatabaseBackup(backup: DatabaseBackup): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlRestoreBackup(backup.data);
+    return;
+  }
+  await fileRestoreAllData(backup.data);
 }

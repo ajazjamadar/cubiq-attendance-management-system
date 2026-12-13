@@ -2,7 +2,11 @@
 
 import React, { useState, useMemo } from 'react';
 import { Employee, SiteLocation, UserStatus } from '@/types';
-import { createEmployeeAction, updateEmployeeAction } from '@/app/actions/employees';
+import {
+  createEmployeeAction,
+  updateEmployeeAction,
+  deleteEmployeeAction,
+} from '@/app/actions/employees';
 import {
   Users,
   Search,
@@ -13,6 +17,7 @@ import {
   Plus,
   Download,
   Edit2,
+  Trash2,
   X,
   Check,
   AlertCircle,
@@ -141,6 +146,20 @@ export default function AdminEmployeesClient({
       setEditingEmployee(null);
       setLoading(false);
     }
+  };
+
+  const handleDeleteEmployee = async (emp: Employee) => {
+    if (!window.confirm(`Permanently delete employee "${emp.name}" (${emp.employee_id})?`)) {
+      return;
+    }
+    const res = await deleteEmployeeAction(emp.employee_id);
+    if (!res.success) {
+      setError(res.error || 'Failed to delete employee.');
+      return;
+    }
+    setEmployees(employees.filter((e) => e.employee_id !== emp.employee_id));
+    setSuccessMsg(`Employee "${emp.name}" deleted.`);
+    setTimeout(() => setSuccessMsg(null), 3500);
   };
 
   const handleExportCsv = () => {
@@ -306,13 +325,20 @@ export default function AdminEmployeesClient({
                         {emp.status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 text-right whitespace-nowrap space-x-1.5">
                       <button
                         onClick={() => openEditModal(emp)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-storm-700 dark:text-storm-200 hover:text-storm-900 dark:hover:text-white hover:bg-storm-100 dark:hover:bg-matte-800 rounded-lg transition border border-storm-200 dark:border-white/10"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                         Edit
+                      </button>
+                      <button
+                        onClick={() => handleDeleteEmployee(emp)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-lg transition border border-red-500/30"
+                        title="Delete Employee"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>

@@ -193,3 +193,35 @@ export async function updateTabRow(
     },
   });
 }
+
+/**
+ * Delete a row in a tab by 1-indexed sheet row number
+ */
+export async function deleteTabRow(tabName: string, rowNumber: number): Promise<void> {
+  const client = getGoogleSheetsClient();
+  if (!client) throw new Error('Google Sheets client not configured');
+
+  const { sheets, sheetId } = client;
+  const meta = await sheets.spreadsheets.get({ spreadsheetId: sheetId });
+  const sheet = (meta.data.sheets || []).find((s) => s.properties?.title === tabName);
+  const numericSheetId = sheet?.properties?.sheetId;
+  if (numericSheetId === undefined || numericSheetId === null) return;
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId: sheetId,
+    requestBody: {
+      requests: [
+        {
+          deleteDimension: {
+            range: {
+              sheetId: numericSheetId,
+              dimension: 'ROWS',
+              startIndex: rowNumber - 1,
+              endIndex: rowNumber,
+            },
+          },
+        },
+      ],
+    },
+  });
+}

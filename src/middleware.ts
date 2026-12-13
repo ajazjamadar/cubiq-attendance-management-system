@@ -11,10 +11,12 @@ const COOKIE_NAME = 'cubic_auth_token';
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Static and public assets pass through
+  // Static, public legal pages, and API routes (APIs enforce their own auth/API-key/rate-limit)
   if (
     pathname.startsWith('/_next') ||
-    pathname.startsWith('/api/auth') ||
+    pathname.startsWith('/api/') ||
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
     pathname.includes('.') ||
     pathname === '/favicon.ico'
   ) {
@@ -33,6 +35,11 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Public landing page & legal routes
+  if (pathname === '/') {
+    return NextResponse.next();
+  }
+
   // Handle Login Page
   if (pathname === '/login') {
     if (session) {
@@ -42,17 +49,6 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/supervisor', request.url));
     }
     return NextResponse.next();
-  }
-
-  // Root Page Redirect
-  if (pathname === '/') {
-    if (!session) {
-      return NextResponse.redirect(new URL('/login', request.url));
-    }
-    if (session.role === 'ADMIN') {
-      return NextResponse.redirect(new URL('/admin', request.url));
-    }
-    return NextResponse.redirect(new URL('/supervisor', request.url));
   }
 
   // Admin Routes Protection

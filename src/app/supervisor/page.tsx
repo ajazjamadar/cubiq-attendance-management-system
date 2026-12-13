@@ -17,16 +17,19 @@ export default async function SupervisorPage() {
 
   const allLocations = await getAllLocations();
 
-  // Find assigned location for supervisor
   let assignedLocation = allLocations.find((l) => l.supervisor_id === session?.user_id);
-
-  // If no location assigned yet or user is Admin previewing, fallback to first location
   if (!assignedLocation && allLocations.length > 0) {
     assignedLocation = allLocations[0];
   }
 
+  const isAdmin = session?.role === 'ADMIN';
+
   const [employees, todayAttendance, todaySupervisorAttendance] = await Promise.all([
-    assignedLocation ? getEmployeesByLocation(assignedLocation.location_id) : [],
+    isAdmin
+      ? getAllEmployees()
+      : assignedLocation
+      ? getEmployeesByLocation(assignedLocation.location_id)
+      : Promise.resolve([]),
     getAttendanceRecords(today),
     getSupervisorAttendanceRecords(today),
   ]);
@@ -35,7 +38,7 @@ export default async function SupervisorPage() {
     <SupervisorAttendanceClient
       session={session!}
       location={assignedLocation || null}
-      allLocations={allLocations}
+      allLocations={isAdmin ? allLocations : assignedLocation ? [assignedLocation] : []}
       initialEmployees={employees}
       todayAttendance={todayAttendance}
       todaySupervisorAttendance={todaySupervisorAttendance}

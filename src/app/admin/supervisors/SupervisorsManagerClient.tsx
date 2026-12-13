@@ -2,12 +2,14 @@
 
 import React, { useState } from 'react';
 import { User, SiteLocation, UserStatus } from '@/types';
-import { createSupervisorAction, toggleUserStatusAction } from '@/app/actions/supervisors';
+import {
+  createSupervisorAction,
+  toggleUserStatusAction,
+  deleteSupervisorAction,
+} from '@/app/actions/supervisors';
 import {
   UserCheck,
   Plus,
-  ShieldCheck,
-  ShieldAlert,
   Copy,
   Check,
   RefreshCw,
@@ -18,6 +20,7 @@ import {
   KeyRound,
   Search,
   Download,
+  Trash2,
 } from 'lucide-react';
 
 interface Props {
@@ -117,6 +120,18 @@ export default function SupervisorsManagerClient({ initialSupervisors, locations
         supervisors.map((s) => (s.user_id === userId ? { ...s, status: res.status! } : s))
       );
     }
+  };
+
+  const handleDeleteSupervisor = async (userId: string, supName: string) => {
+    if (!window.confirm(`Permanently delete supervisor "${supName}"? They will be unassigned from any site.`)) {
+      return;
+    }
+    const res = await deleteSupervisorAction(userId);
+    if (!res.success) {
+      setError(res.error || 'Failed to delete supervisor.');
+      return;
+    }
+    setSupervisors(supervisors.filter((s) => s.user_id !== userId));
   };
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -370,16 +385,23 @@ export default function SupervisorsManagerClient({ initialSupervisors, locations
                           {s.status}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-6 py-4 text-right whitespace-nowrap space-x-1.5">
                         <button
                           onClick={() => handleToggleStatus(s.user_id, s.status)}
                           className={`text-xs font-semibold px-3 py-1 rounded-lg border transition ${
                             isActive
-                              ? 'text-red-600 dark:text-red-400 border-red-500/30 hover:bg-red-500/10'
+                              ? 'text-safety-600 dark:text-safety-400 border-safety-500/30 hover:bg-safety-500/10'
                               : 'text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10'
                           }`}
                         >
                           {isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSupervisor(s.user_id, s.name)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition"
+                          title="Delete Supervisor"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </td>
                     </tr>

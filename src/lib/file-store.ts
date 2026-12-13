@@ -7,21 +7,26 @@ import {
   AttendanceRecord,
   SupervisorAttendanceRecord,
   UserStatus,
+  ApiKeyRecord,
+  AnalyticsEvent,
+  ErrorLogRecord,
 } from '@/types';
 import { getSeedData } from './seed';
 
-interface DatabaseSchema {
+export interface DatabaseSchema {
   users: User[];
   locations: SiteLocation[];
   employees: Employee[];
   attendance: AttendanceRecord[];
   supervisorAttendance: SupervisorAttendanceRecord[];
+  apiKeys?: ApiKeyRecord[];
+  analyticsEvents?: AnalyticsEvent[];
+  errorLogs?: ErrorLogRecord[];
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'cubic_database.json');
 
-// Memory cache to avoid synchronous disk bottleneck on rapid reads
 let cachedData: DatabaseSchema | null = null;
 
 function ensureDataDirectory() {
@@ -38,7 +43,16 @@ async function loadData(): Promise<DatabaseSchema> {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
-        cachedData = parsed as DatabaseSchema;
+        cachedData = {
+          users: parsed.users || [],
+          locations: parsed.locations || [],
+          employees: parsed.employees || [],
+          attendance: parsed.attendance || [],
+          supervisorAttendance: parsed.supervisorAttendance || [],
+          apiKeys: parsed.apiKeys || [],
+          analyticsEvents: parsed.analyticsEvents || [],
+          errorLogs: parsed.errorLogs || [],
+        };
         return cachedData;
       }
     } catch (err) {
@@ -46,7 +60,6 @@ async function loadData(): Promise<DatabaseSchema> {
     }
   }
 
-  // Initialize with seed data
   const seed = await getSeedData();
   cachedData = {
     users: [...seed.users],
@@ -54,6 +67,9 @@ async function loadData(): Promise<DatabaseSchema> {
     employees: [...seed.employees],
     attendance: [...seed.attendance],
     supervisorAttendance: [...seed.supervisorAttendance],
+    apiKeys: [],
+    analyticsEvents: [],
+    errorLogs: [],
   };
 
   saveData(cachedData);
@@ -71,7 +87,7 @@ function saveData(data: DatabaseSchema) {
 }
 
 // ==========================================
-// REPOSITORY METHODS
+// USERS
 // ==========================================
 
 export async function fileFindUserByUsername(username: string): Promise<User | null> {
@@ -113,11 +129,31 @@ export async function fileUpdateUserStatus(userId: string, status: UserStatus): 
   }
 }
 
+export async function fileDeleteUser(userId: string): Promise<void> {
+  const db = await loadData();
+  db.users = db.users.filter((u) => u.user_id !== userId);
+  db.locations.forEach((loc) => {
+    if (loc.supervisor_id === userId) {
+      loc.supervisor_id = '';
+    }
+  });
+  saveData(db);
+}
+
+// ==========================================
+// LOCATIONS
+// ==========================================
+
 export async function fileGetAllLocations(): Promise<SiteLocation[]> {
   const db = await loadData();
   const userMap = new Map(db.users.map((u) => [u.user_id, u.name]));
   return db.locations.map((loc) => ({
     ...loc,
+    shift_start: loc.shift_start || '09:00',
+    shift_end: loc.shift_end || '18:00',
+    grace_minutes: loc.grace_minutes ?? 15,
+    full_day_hours: loc.full_day_hours ?? 7,
+    half_day_hours: loc.half_day_hours ?? 4,
     supervisor_name: loc.supervisor_id ? userMap.get(loc.supervisor_id) || 'Unassigned' : 'Unassigned',
   }));
 }
@@ -133,6 +169,21 @@ export async function fileCreateLocation(location: SiteLocation): Promise<void> 
   saveData(db);
 }
 
+export async function fileUpdateLocation(location: SiteLocation): Promise<void> {
+  const db = await loadData();
+  const idx = db.locations.findIndex((l) => l.location_id === location.location_id);
+  if (idx !== -1) {
+    db.locations[idx] = { ...db.locations[idx], ...location };
+    saveData(db);
+  }
+}
+
+export async function fileDeleteLocation(locationId: string): Promise<void> {
+  const db = await loadData();
+  db.locations = db.locations.filter((l) => l.location_id !== locationId);
+  saveData(db);
+}
+
 export async function fileAssignSupervisorToLocation(
   locationId: string,
   supervisorId: string
@@ -145,12 +196,16 @@ export async function fileAssignSupervisorToLocation(
   }
 }
 
+// ==========================================
+// EMPLOYEES
+// ==========================================
+
 export async function fileGetAllEmployees(): Promise<Employee[]> {
   const db = await loadData();
   const locMap = new Map(db.locations.map((l) => [l.location_id, l.location_name]));
   return db.employees.map((e) => ({
     ...e,
-    location_name: locMap.get(e.location_id) || 'Unknown Site',
+    location_name: locMap.get(e.location_id) || e.location_name || 'Unknown Site',
   }));
 }
 
@@ -173,6 +228,16 @@ export async function fileUpdateEmployee(emp: Employee): Promise<void> {
     saveData(db);
   }
 }
+
+export async function fileDeleteEmployee(employeeId: string): Promise<void> {
+  const db = await loadData();
+  db.employees = db.employees.filter((e) => e.employee_id !== employeeId);
+  saveData(db);
+}
+
+// ==========================================
+// ATTENDANCE (EMPLOYEES)
+// ==========================================
 
 export async function fileGetAttendanceRecords(date?: string): Promise<AttendanceRecord[]> {
   const db = await loadData();
@@ -199,6 +264,25 @@ export async function fileRecordEmployeeCheckOut(
     saveData(db);
   }
 }
+
+export async function fileUpdateAttendanceRecord(record: Partial<AttendanceRecord> & { attendance_id: string }): Promise<void> {
+  const db = await loadData();
+  const idx = db.attendance.findIndex((r) => r.attendance_id === record.attendance_id);
+  if (idx !== -1) {
+    db.attendance[idx] = { ...db.attendance[idx], ...record };
+    saveData(db);
+  }
+}
+
+export async function fileDeleteAttendanceRecord(attendanceId: string): Promise<void> {
+  const db = await loadData();
+  db.attendance = db.attendance.filter((r) => r.attendance_id !== attendanceId);
+  saveData(db);
+}
+
+// ==========================================
+// SUPERVISOR ATTENDANCE
+// ==========================================
 
 export async function fileGetSupervisorAttendanceRecords(
   date?: string
@@ -228,4 +312,112 @@ export async function fileRecordSupervisorCheckOut(
     rec.check_out = checkOutTime;
     saveData(db);
   }
+}
+
+export async function fileUpdateSupervisorAttendanceRecord(
+  record: Partial<SupervisorAttendanceRecord> & { attendance_id: string }
+): Promise<void> {
+  const db = await loadData();
+  const idx = db.supervisorAttendance.findIndex((r) => r.attendance_id === record.attendance_id);
+  if (idx !== -1) {
+    db.supervisorAttendance[idx] = { ...db.supervisorAttendance[idx], ...record };
+    saveData(db);
+  }
+}
+
+export async function fileDeleteSupervisorAttendanceRecord(attendanceId: string): Promise<void> {
+  const db = await loadData();
+  db.supervisorAttendance = db.supervisorAttendance.filter((r) => r.attendance_id !== attendanceId);
+  saveData(db);
+}
+
+// ==========================================
+// API KEYS, ANALYTICS & ERROR LOGS
+// ==========================================
+
+export async function fileGetApiKeys(): Promise<ApiKeyRecord[]> {
+  const db = await loadData();
+  return [...(db.apiKeys || [])];
+}
+
+export async function fileCreateApiKey(record: ApiKeyRecord): Promise<void> {
+  const db = await loadData();
+  db.apiKeys = db.apiKeys || [];
+  db.apiKeys.unshift(record);
+  saveData(db);
+}
+
+export async function fileRevokeApiKey(keyId: string): Promise<void> {
+  const db = await loadData();
+  db.apiKeys = (db.apiKeys || []).map((k) =>
+    k.key_id === keyId ? { ...k, status: 'REVOKED' as const } : k
+  );
+  saveData(db);
+}
+
+export async function fileTouchApiKeyUsage(keyId: string): Promise<void> {
+  const db = await loadData();
+  const item = (db.apiKeys || []).find((k) => k.key_id === keyId);
+  if (item) {
+    item.last_used_at = new Date().toISOString();
+    saveData(db);
+  }
+}
+
+export async function fileGetAnalyticsEvents(): Promise<AnalyticsEvent[]> {
+  const db = await loadData();
+  return [...(db.analyticsEvents || [])];
+}
+
+export async function fileRecordAnalyticsEvent(ev: AnalyticsEvent): Promise<void> {
+  const db = await loadData();
+  db.analyticsEvents = db.analyticsEvents || [];
+  db.analyticsEvents.unshift(ev);
+  if (db.analyticsEvents.length > 1000) {
+    db.analyticsEvents = db.analyticsEvents.slice(0, 1000);
+  }
+  saveData(db);
+}
+
+export async function fileGetErrorLogs(): Promise<ErrorLogRecord[]> {
+  const db = await loadData();
+  return [...(db.errorLogs || [])];
+}
+
+export async function fileRecordErrorLog(log: ErrorLogRecord): Promise<void> {
+  const db = await loadData();
+  db.errorLogs = db.errorLogs || [];
+  db.errorLogs.unshift(log);
+  if (db.errorLogs.length > 500) {
+    db.errorLogs = db.errorLogs.slice(0, 500);
+  }
+  saveData(db);
+}
+
+export async function fileClearErrorLogs(): Promise<void> {
+  const db = await loadData();
+  db.errorLogs = [];
+  saveData(db);
+}
+
+export async function fileExportAllData(): Promise<DatabaseSchema> {
+  const db = await loadData();
+  return JSON.parse(JSON.stringify(db));
+}
+
+export async function fileRestoreAllData(snapshot: Partial<DatabaseSchema>): Promise<void> {
+  const current = await loadData();
+  const next: DatabaseSchema = {
+    users: Array.isArray(snapshot.users) && snapshot.users.length > 0 ? snapshot.users : current.users,
+    locations: Array.isArray(snapshot.locations) ? snapshot.locations : current.locations,
+    employees: Array.isArray(snapshot.employees) ? snapshot.employees : current.employees,
+    attendance: Array.isArray(snapshot.attendance) ? snapshot.attendance : current.attendance,
+    supervisorAttendance: Array.isArray(snapshot.supervisorAttendance)
+      ? snapshot.supervisorAttendance
+      : current.supervisorAttendance,
+    apiKeys: current.apiKeys || [],
+    analyticsEvents: current.analyticsEvents || [],
+    errorLogs: current.errorLogs || [],
+  };
+  saveData(next);
 }

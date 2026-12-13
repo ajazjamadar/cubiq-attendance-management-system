@@ -13,6 +13,17 @@ export default function ErrorBoundary({
 }) {
   useEffect(() => {
     console.error('Operational error encountered:', error);
+    fetch('/api/errors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'CLIENT',
+        message: error.message || 'Unhandled route error',
+        stack: error.stack,
+        path: typeof window !== 'undefined' ? window.location.pathname : '/',
+      }),
+      keepalive: true,
+    }).catch(() => {});
   }, [error]);
 
   return (

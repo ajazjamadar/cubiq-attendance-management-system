@@ -5,19 +5,32 @@ import {
   recordEmployeeCheckIn,
   recordEmployeeCheckOut,
   getAttendanceRecords,
+  updateAttendanceRecord,
+  deleteAttendanceRecord,
   recordSupervisorCheckIn,
   recordSupervisorCheckOut,
   getSupervisorAttendanceRecords,
+  updateSupervisorAttendanceRecord,
+  deleteSupervisorAttendanceRecord,
   getAllEmployees,
-  getAllLocations,
+  getAllUsers,
 } from '@/lib/db';
 import { validateGeofence } from '@/lib/geo';
-import { AttendanceRecord, SupervisorAttendanceRecord } from '@/types';
-import { calculateHoursWorked } from '@/lib/attendance-utils';
+import { AttendanceRecord, AttendanceStatus, SupervisorAttendanceRecord } from '@/types';
+import { calculateHoursWorked, evaluatePunctuality } from '@/lib/attendance-utils';
+import {
+  requireAuthSession,
+  requireAdminSession,
+  assertCanAccessLocation,
+  assertCanAccessEmployee,
+} from '@/lib/rls';
+import { checkRateLimit, getClientIdentifier } from '@/lib/rate-limit';
+import { normalizeTimeToSeconds, validateAttendanceTimingInput } from '@/lib/validation';
+import { trackEvent, captureError } from '@/lib/telemetry';
 import { revalidatePath } from 'next/cache';
 
 /**
- * Mark Employee Check-In with GPS geofencing
+ * Mark Employee Check-In with GPS geofencing & RLS enforcement
  */
 export async function markEmployeeCheckInAction(params: {
   employeeId: string;
@@ -25,79 +38,126 @@ export async function markEmployeeCheckInAction(params: {
   locationId: string;
   latitude: number;
   longitude: number;
+  customTime?: string;
+  customDate?: string;
+  bypassGeofence?: boolean;
+  notes?: string;
 }) {
-  const { employeeId, employeeName, locationId, latitude, longitude } = params;
-
-  if (isNaN(latitude) || isNaN(longitude)) {
-    return {
-      success: false,
-      message: 'GPS coordinates could not be acquired. Please enable location permissions.',
-    };
-  }
-
-  const location = await getLocationById(locationId);
-  if (!location) {
-    return { success: false, message: 'Assigned location not found.' };
-  }
-
-  // Verify Geofence
-  const validation = validateGeofence(
-    latitude,
-    longitude,
-    location.latitude,
-    location.longitude,
-    location.radius
-  );
-
-  if (!validation.isValid) {
-    return {
-      success: false,
-      message: 'You are not within your assigned work location.',
-      details: `Current distance is ${validation.distanceMeters}m from ${location.location_name}, which exceeds the allowed radius of ${validation.allowedRadiusMeters}m.`,
-    };
-  }
-
-  const now = new Date();
-  const date = now.toISOString().split('T')[0];
-  const time = now.toTimeString().split(' ')[0]; // HH:MM:SS
-
-  // Check if already checked in today
-  const existingRecords = await getAttendanceRecords(date);
-  const alreadyCheckedIn = existingRecords.find((r) => r.employee_id === employeeId);
-
-  if (alreadyCheckedIn) {
-    return {
-      success: false,
-      message: `${employeeName} is already checked in today at ${alreadyCheckedIn.check_in}.`,
-    };
-  }
-
-  const attendanceId = `ATT-${Date.now().toString().slice(-6)}`;
-
-  const record: AttendanceRecord = {
-    attendance_id: attendanceId,
-    employee_id: employeeId,
-    name: employeeName,
-    date,
-    check_in: time,
-    check_out: '-',
-    latitude,
-    longitude,
-    status: 'PRESENT',
-    location_name: location.location_name,
-  };
-
   try {
+    const session = await requireAuthSession();
+    const rl = checkRateLimit(`att:${session.user_id}:${getClientIdentifier()}`, 120, 60_000);
+    if (!rl.allowed) {
+      return {
+        success: false,
+        message: `Rate limit reached. Please wait ${rl.retryAfterSeconds}s before marking more check-ins.`,
+      };
+    }
+
+    await assertCanAccessLocation(session, params.locationId);
+    await assertCanAccessEmployee(session, params.employeeId);
+
+    const { employeeId, employeeName, locationId, latitude, longitude } = params;
+    const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
+
+    const location = await getLocationById(locationId);
+    if (!location) {
+      return { success: false, message: 'Assigned site location was not found.' };
+    }
+
+    if (!isAdminOverride) {
+      if (isNaN(latitude) || isNaN(longitude)) {
+        return {
+          success: false,
+          message: 'GPS coordinates could not be acquired. Please enable location permissions.',
+        };
+      }
+
+      const validation = validateGeofence(
+        latitude,
+        longitude,
+        location.latitude,
+        location.longitude,
+        location.radius
+      );
+
+      if (!validation.isValid) {
+        await trackEvent({
+          eventType: 'geofence_block',
+          path: '/supervisor',
+          role: session.role,
+          metadata: `${location.location_name} (${validation.distanceMeters}m)`,
+        });
+        return {
+          success: false,
+          message: 'Outside assigned work location boundary.',
+          details: `Current distance is ${validation.distanceMeters}m from ${location.location_name} (allowed radius: ${validation.allowedRadiusMeters}m).`,
+        };
+      }
+    }
+
+    const now = new Date();
+    const date = params.customDate && session.role === 'ADMIN' ? params.customDate : now.toISOString().split('T')[0];
+    const time =
+      params.customTime && (session.role === 'ADMIN' || session.role === 'SUPERVISOR')
+        ? normalizeTimeToSeconds(params.customTime)
+        : now.toTimeString().split(' ')[0];
+
+    const timingCheck = validateAttendanceTimingInput({ date, checkIn: time });
+    if (!timingCheck.valid) {
+      return { success: false, message: timingCheck.error || 'Invalid date or time format.' };
+    }
+
+    const existingRecords = await getAttendanceRecords(date);
+    const alreadyCheckedIn = existingRecords.find((r) => r.employee_id === employeeId);
+    if (alreadyCheckedIn) {
+      return {
+        success: false,
+        message: `${employeeName} is already checked in on ${date} at ${alreadyCheckedIn.check_in}.`,
+      };
+    }
+
+    const punctuality = evaluatePunctuality(
+      time,
+      location.shift_start || '09:00',
+      location.grace_minutes ?? 15
+    );
+    const status: AttendanceStatus = punctuality === 'LATE' ? 'LATE' : 'PRESENT';
+
+    const record: AttendanceRecord = {
+      attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+      employee_id: employeeId,
+      name: employeeName,
+      date,
+      check_in: time,
+      check_out: '-',
+      latitude: isNaN(latitude) ? location.latitude : latitude,
+      longitude: isNaN(longitude) ? location.longitude : longitude,
+      status,
+      location_name: location.location_name,
+      notes: params.notes,
+    };
+
     await recordEmployeeCheckIn(record);
+    await trackEvent({
+      eventType: 'check_in',
+      path: session.role === 'ADMIN' ? '/admin/attendance' : '/supervisor',
+      role: session.role,
+      metadata: location.location_name,
+    });
+
     revalidatePath('/supervisor');
     revalidatePath('/admin');
+    revalidatePath('/admin/attendance');
+    revalidatePath('/admin/reports');
     return {
       success: true,
-      message: `Checked in successfully at ${time}!`,
+      message: `Checked in ${employeeName} at ${time} (${status === 'LATE' ? 'Late Arrival' : 'On Time'}).`,
       record,
     };
-  } catch (err: any) {
-    return { success: false, message: err.message || 'Failed to record check-in.' };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to record check-in.';
+    await captureError({ source: 'SERVER', message: msg, path: '/actions/attendance' });
+    return { success: false, message: msg };
   }
 }
 
@@ -109,40 +169,59 @@ export async function markEmployeeCheckOutAction(params: {
   locationId?: string;
   latitude?: number;
   longitude?: number;
+  customTime?: string;
+  bypassGeofence?: boolean;
 }) {
-  const { attendanceId, locationId, latitude, longitude } = params;
+  try {
+    const session = await requireAuthSession();
+    const { attendanceId, locationId, latitude, longitude } = params;
 
-  // Optional Geofence validation on check-out if coordinates provided
-  if (locationId && latitude !== undefined && longitude !== undefined) {
-    const location = await getLocationById(locationId);
-    if (location) {
-      const validation = validateGeofence(
-        latitude,
-        longitude,
-        location.latitude,
-        location.longitude,
-        location.radius
-      );
-      if (!validation.isValid) {
-        return {
-          success: false,
-          message: 'You are not within your assigned work location.',
-          details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.`,
-        };
+    if (locationId) {
+      await assertCanAccessLocation(session, locationId);
+    }
+
+    const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
+    if (!isAdminOverride && locationId && latitude !== undefined && longitude !== undefined) {
+      const location = await getLocationById(locationId);
+      if (location) {
+        const validation = validateGeofence(
+          latitude,
+          longitude,
+          location.latitude,
+          location.longitude,
+          location.radius
+        );
+        if (!validation.isValid) {
+          return {
+            success: false,
+            message: 'Outside assigned work location boundary.',
+            details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.`,
+          };
+        }
       }
     }
-  }
 
-  const now = new Date();
-  const time = now.toTimeString().split(' ')[0];
+    const now = new Date();
+    const time = params.customTime
+      ? normalizeTimeToSeconds(params.customTime)
+      : now.toTimeString().split(' ')[0];
 
-  try {
     await recordEmployeeCheckOut(attendanceId, time);
+    await trackEvent({
+      eventType: 'check_out',
+      path: session.role === 'ADMIN' ? '/admin/attendance' : '/supervisor',
+      role: session.role,
+    });
+
     revalidatePath('/supervisor');
     revalidatePath('/admin');
-    return { success: true, message: `Checked out successfully at ${time}!` };
-  } catch (err: any) {
-    return { success: false, message: err.message || 'Failed to record check-out.' };
+    revalidatePath('/admin/attendance');
+    revalidatePath('/admin/reports');
+    return { success: true, message: `Checked out successfully at ${time}.` };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to record check-out.';
+    await captureError({ source: 'SERVER', message: msg, path: '/actions/attendance' });
+    return { success: false, message: msg };
   }
 }
 
@@ -155,94 +234,298 @@ export async function markSupervisorCheckInAction(params: {
   locationId: string;
   latitude: number;
   longitude: number;
+  customDate?: string;
+  customTime?: string;
+  bypassGeofence?: boolean;
+  notes?: string;
 }) {
-  const { supervisorId, supervisorName, locationId, latitude, longitude } = params;
-
-  if (isNaN(latitude) || isNaN(longitude)) {
-    return {
-      success: false,
-      message: 'GPS coordinates could not be acquired. Please enable location permissions.',
-    };
-  }
-
-  const location = await getLocationById(locationId);
-  if (!location) {
-    return { success: false, message: 'Assigned location not found.' };
-  }
-
-  // Geofence check
-  const validation = validateGeofence(
-    latitude,
-    longitude,
-    location.latitude,
-    location.longitude,
-    location.radius
-  );
-
-  if (!validation.isValid) {
-    return {
-      success: false,
-      message: 'You are not within your assigned work location.',
-      details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.`,
-    };
-  }
-
-  const now = new Date();
-  const date = now.toISOString().split('T')[0];
-  const time = now.toTimeString().split(' ')[0];
-
-  const existing = await getSupervisorAttendanceRecords(date);
-  const alreadyCheckedIn = existing.find((r) => r.supervisor_id === supervisorId);
-
-  if (alreadyCheckedIn) {
-    return {
-      success: false,
-      message: `You are already checked in today at ${alreadyCheckedIn.check_in}.`,
-    };
-  }
-
-  const attendanceId = `SUP-ATT-${Date.now().toString().slice(-6)}`;
-
-  const record: SupervisorAttendanceRecord = {
-    attendance_id: attendanceId,
-    supervisor_id: supervisorId,
-    name: supervisorName,
-    date,
-    check_in: time,
-    check_out: '-',
-    latitude,
-    longitude,
-    location_name: location.location_name,
-  };
-
   try {
+    const session = await requireAuthSession();
+    if (session.role !== 'ADMIN' && session.user_id !== params.supervisorId) {
+      return { success: false, message: 'Row-Level Security: You can only check in for yourself.' };
+    }
+    await assertCanAccessLocation(session, params.locationId);
+
+    const { supervisorId, supervisorName, locationId, latitude, longitude } = params;
+    const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
+
+    const location = await getLocationById(locationId);
+    if (!location) {
+      return { success: false, message: 'Assigned site location not found.' };
+    }
+
+    if (!isAdminOverride) {
+      if (isNaN(latitude) || isNaN(longitude)) {
+        return {
+          success: false,
+          message: 'GPS coordinates could not be acquired. Please enable location permissions.',
+        };
+      }
+
+      const validation = validateGeofence(
+        latitude,
+        longitude,
+        location.latitude,
+        location.longitude,
+        location.radius
+      );
+
+      if (!validation.isValid) {
+        return {
+          success: false,
+          message: 'Outside assigned work location boundary.',
+          details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.`,
+        };
+      }
+    }
+
+    const now = new Date();
+    const date = params.customDate && session.role === 'ADMIN' ? params.customDate : now.toISOString().split('T')[0];
+    const time = params.customTime ? normalizeTimeToSeconds(params.customTime) : now.toTimeString().split(' ')[0];
+
+    const existing = await getSupervisorAttendanceRecords(date);
+    const alreadyCheckedIn = existing.find((r) => r.supervisor_id === supervisorId);
+
+    if (alreadyCheckedIn) {
+      return {
+        success: false,
+        message: `${supervisorName} already checked in on ${date} at ${alreadyCheckedIn.check_in}.`,
+      };
+    }
+
+    const record: SupervisorAttendanceRecord = {
+      attendance_id: `SUP-ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+      supervisor_id: supervisorId,
+      name: supervisorName,
+      date,
+      check_in: time,
+      check_out: '-',
+      latitude: isNaN(latitude) ? location.latitude : latitude,
+      longitude: isNaN(longitude) ? location.longitude : longitude,
+      location_name: location.location_name,
+      notes: params.notes,
+    };
+
     await recordSupervisorCheckIn(record);
     revalidatePath('/supervisor');
     revalidatePath('/admin');
+    revalidatePath('/admin/attendance');
+    revalidatePath('/admin/reports');
     return {
       success: true,
-      message: `Supervisor checked in successfully at ${time}!`,
+      message: `Supervisor checked in successfully at ${time}.`,
       record,
     };
-  } catch (err: any) {
-    return { success: false, message: err.message || 'Failed to record supervisor check-in.' };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to record supervisor check-in.';
+    await captureError({ source: 'SERVER', message: msg, path: '/actions/attendance' });
+    return { success: false, message: msg };
   }
 }
 
 /**
  * Mark Supervisor Check-Out
  */
-export async function markSupervisorCheckOutAction(attendanceId: string) {
-  const now = new Date();
-  const time = now.toTimeString().split(' ')[0];
-
+export async function markSupervisorCheckOutAction(attendanceId: string, customTime?: string) {
   try {
+    await requireAuthSession();
+    const now = new Date();
+    const time = customTime ? normalizeTimeToSeconds(customTime) : now.toTimeString().split(' ')[0];
+
     await recordSupervisorCheckOut(attendanceId, time);
     revalidatePath('/supervisor');
     revalidatePath('/admin');
-    return { success: true, message: `Supervisor checked out successfully at ${time}!` };
-  } catch (err: any) {
-    return { success: false, message: err.message || 'Failed to record check-out.' };
+    revalidatePath('/admin/attendance');
+    revalidatePath('/admin/reports');
+    return { success: true, message: `Supervisor checked out successfully at ${time}.` };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to record check-out.';
+    return { success: false, message: msg };
+  }
+}
+
+/**
+ * ADMIN FULL CONTROL: Create attendance entry with custom timings for Employee or Supervisor
+ */
+export async function adminCreateAttendanceAction(params: {
+  targetType: 'EMPLOYEE' | 'SUPERVISOR';
+  targetId: string;
+  locationId: string;
+  date: string;
+  checkIn: string;
+  checkOut?: string;
+  status?: AttendanceStatus;
+  notes?: string;
+}) {
+  try {
+    const session = await requireAdminSession();
+
+    const checkInNorm = normalizeTimeToSeconds(params.checkIn);
+    const checkOutNorm =
+      params.checkOut && params.checkOut !== '-' ? normalizeTimeToSeconds(params.checkOut) : '-';
+
+    const timingValidation = validateAttendanceTimingInput({
+      date: params.date,
+      checkIn: checkInNorm,
+      checkOut: checkOutNorm,
+    });
+    if (!timingValidation.valid) {
+      return { success: false, error: timingValidation.error };
+    }
+
+    const location = await getLocationById(params.locationId);
+    if (!location) {
+      return { success: false, error: 'Selected site location does not exist.' };
+    }
+
+    if (params.targetType === 'EMPLOYEE') {
+      const employees = await getAllEmployees();
+      const emp = employees.find((e) => e.employee_id === params.targetId);
+      if (!emp) return { success: false, error: 'Selected employee was not found.' };
+
+      const punctuality = evaluatePunctuality(
+        checkInNorm,
+        location.shift_start || '09:00',
+        location.grace_minutes ?? 15
+      );
+
+      const record: AttendanceRecord = {
+        attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+        employee_id: emp.employee_id,
+        name: emp.name,
+        date: params.date,
+        check_in: checkInNorm,
+        check_out: checkOutNorm,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        status: params.status || (punctuality === 'LATE' ? 'LATE' : 'PRESENT'),
+        location_name: location.location_name,
+        notes: params.notes || `Recorded by Admin (${session.name})`,
+      };
+
+      await recordEmployeeCheckIn(record);
+      revalidatePath('/admin');
+      revalidatePath('/admin/attendance');
+      revalidatePath('/admin/reports');
+      revalidatePath('/admin/payroll');
+      revalidatePath('/supervisor');
+      return { success: true, employeeRecord: record };
+    } else {
+      const users = await getAllUsers();
+      const sup = users.find((u) => u.user_id === params.targetId);
+      if (!sup) return { success: false, error: 'Selected supervisor was not found.' };
+
+      const record: SupervisorAttendanceRecord = {
+        attendance_id: `SUP-ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+        supervisor_id: sup.user_id,
+        name: sup.name,
+        date: params.date,
+        check_in: checkInNorm,
+        check_out: checkOutNorm,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        location_name: location.location_name,
+        notes: params.notes || `Recorded by Admin (${session.name})`,
+      };
+
+      await recordSupervisorCheckIn(record);
+      revalidatePath('/admin');
+      revalidatePath('/admin/attendance');
+      revalidatePath('/admin/reports');
+      revalidatePath('/supervisor');
+      return { success: true, supervisorRecord: record };
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to create attendance record.';
+    await captureError({ source: 'SERVER', message: msg, path: '/admin/attendance' });
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * ADMIN FULL CONTROL: Edit attendance timings/status
+ */
+export async function adminUpdateAttendanceAction(params: {
+  targetType: 'EMPLOYEE' | 'SUPERVISOR';
+  attendanceId: string;
+  date: string;
+  checkIn: string;
+  checkOut: string;
+  status?: AttendanceStatus;
+  notes?: string;
+}) {
+  try {
+    await requireAdminSession();
+
+    const checkInNorm = normalizeTimeToSeconds(params.checkIn);
+    const checkOutNorm =
+      params.checkOut && params.checkOut !== '-' ? normalizeTimeToSeconds(params.checkOut) : '-';
+
+    const timingValidation = validateAttendanceTimingInput({
+      date: params.date,
+      checkIn: checkInNorm,
+      checkOut: checkOutNorm,
+    });
+    if (!timingValidation.valid) {
+      return { success: false, error: timingValidation.error };
+    }
+
+    if (params.targetType === 'EMPLOYEE') {
+      await updateAttendanceRecord({
+        attendance_id: params.attendanceId,
+        date: params.date,
+        check_in: checkInNorm,
+        check_out: checkOutNorm,
+        status: params.status,
+        notes: params.notes,
+      });
+    } else {
+      await updateSupervisorAttendanceRecord({
+        attendance_id: params.attendanceId,
+        date: params.date,
+        check_in: checkInNorm,
+        check_out: checkOutNorm,
+        notes: params.notes,
+      });
+    }
+
+    revalidatePath('/admin');
+    revalidatePath('/admin/attendance');
+    revalidatePath('/admin/reports');
+    revalidatePath('/admin/payroll');
+    revalidatePath('/supervisor');
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to update attendance record.';
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * ADMIN FULL CONTROL: Delete attendance entry
+ */
+export async function adminDeleteAttendanceAction(
+  targetType: 'EMPLOYEE' | 'SUPERVISOR',
+  attendanceId: string
+) {
+  try {
+    await requireAdminSession();
+
+    if (targetType === 'EMPLOYEE') {
+      await deleteAttendanceRecord(attendanceId);
+    } else {
+      await deleteSupervisorAttendanceRecord(attendanceId);
+    }
+
+    revalidatePath('/admin');
+    revalidatePath('/admin/attendance');
+    revalidatePath('/admin/reports');
+    revalidatePath('/admin/payroll');
+    revalidatePath('/supervisor');
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to delete attendance record.';
+    return { success: false, error: msg };
   }
 }
 
@@ -250,6 +533,7 @@ export async function markSupervisorCheckOutAction(attendanceId: string) {
  * Export CSV Report data
  */
 export async function generateAttendanceCsv(type: 'employee' | 'supervisor', dateFilter?: string) {
+  await requireAuthSession();
   if (type === 'employee') {
     const records = await getAttendanceRecords(dateFilter);
     const headers = [

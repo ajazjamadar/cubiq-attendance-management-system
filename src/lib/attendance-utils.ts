@@ -1,5 +1,5 @@
 /**
- * Calculates hours worked between checkIn and checkOut timestamps (format HH:mm:ss).
+ * Calculates hours worked between checkIn and checkOut timestamps (format HH:mm or HH:mm:ss).
  */
 export function calculateHoursWorked(
   checkIn: string,
@@ -30,7 +30,6 @@ export function calculateHoursWorked(
     const outSec = parseTime(checkOut);
 
     let diffSec = outSec - inSec;
-    // Cross-midnight handling
     if (diffSec < 0) {
       diffSec += 24 * 3600;
     }
@@ -44,7 +43,7 @@ export function calculateHoursWorked(
       formatted: `${h}h ${m}m`,
       isComplete: true,
     };
-  } catch (err) {
+  } catch {
     return {
       hoursDecimal: 0,
       formatted: '-',
@@ -54,17 +53,40 @@ export function calculateHoursWorked(
 }
 
 /**
- * Classifies an attendance shift:
- * - FULL_DAY: >= 7.0 hours
- * - HALF_DAY: between 4.0 and 7.0 hours
- * - INCOMPLETE: < 4.0 hours (or incomplete check-out)
+ * Classifies an attendance shift with customizable thresholds:
+ * - FULL_DAY: >= fullDayHours (default 7.0)
+ * - HALF_DAY: >= halfDayHours (default 4.0) and < fullDayHours
+ * - LEAVE: < halfDayHours
  */
 export function classifyShiftType(
   hoursDecimal: number,
-  isComplete: boolean
+  isComplete: boolean,
+  fullDayHours: number = 7.0,
+  halfDayHours: number = 4.0
 ): 'FULL_DAY' | 'HALF_DAY' | 'LEAVE' {
-  if (!isComplete) return 'HALF_DAY'; // Default benefit of doubt or partial if left open
-  if (hoursDecimal >= 7.0) return 'FULL_DAY';
-  if (hoursDecimal >= 4.0) return 'HALF_DAY';
+  if (!isComplete) return 'HALF_DAY';
+  if (hoursDecimal >= fullDayHours) return 'FULL_DAY';
+  if (hoursDecimal >= halfDayHours) return 'HALF_DAY';
   return 'LEAVE';
+}
+
+/**
+ * Evaluates punctuality against site custom shift start and grace minutes.
+ */
+export function evaluatePunctuality(
+  checkInTime: string,
+  shiftStart: string = '09:00',
+  graceMinutes: number = 15
+): 'ON_TIME' | 'LATE' {
+  try {
+    const [inH, inM] = checkInTime.split(':').map((v) => parseInt(v, 10) || 0);
+    const [shH, shM] = shiftStart.split(':').map((v) => parseInt(v, 10) || 0);
+
+    const checkInMinutes = inH * 60 + inM;
+    const allowedMinutes = shH * 60 + shM + graceMinutes;
+
+    return checkInMinutes > allowedMinutes ? 'LATE' : 'ON_TIME';
+  } catch {
+    return 'ON_TIME';
+  }
 }
