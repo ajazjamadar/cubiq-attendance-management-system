@@ -19,7 +19,7 @@ export async function getSeedData(): Promise<{
 }> {
   const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
   const supervisorPassword = process.env.INITIAL_SUPERVISOR_PASSWORD;
-  const adminUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
+  const adminUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin@cubiq.com').trim();
   const supervisorUsername = (process.env.INITIAL_SUPERVISOR_USERNAME || 'supervisor').trim();
   if (
     !adminUsername ||

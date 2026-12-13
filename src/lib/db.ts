@@ -157,15 +157,7 @@ export async function findUserByUsername(username: string): Promise<User | null>
     const rows = await readTabRows(TABS.USERS);
     for (const r of rows) {
       const uName = (r[3] || '').trim().toLowerCase();
-      const fullName = (r[1] || '').trim().toLowerCase();
-      const role = r[2] || '';
-      const isMatch =
-        uName === normalized ||
-        fullName === normalized ||
-        (role === 'ADMIN' &&
-          ['admin', 'md afnan', 'mdafnan', 'afnan@cubiq.com', 'afnan'].includes(normalized));
-
-      if (isMatch) {
+      if (uName === normalized) {
         return {
           user_id: r[0] || '',
           name: r[1] || '',

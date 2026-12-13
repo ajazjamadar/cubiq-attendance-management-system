@@ -387,8 +387,6 @@ export async function sqlFindUserByUsername(username: string): Promise<User | nu
   const res = await pool.query(
     `SELECT * FROM users
      WHERE LOWER(username) = $1
-        OR LOWER(name) = $1
-        OR (role = 'ADMIN' AND $1 IN ('admin', 'md afnan', 'mdafnan', 'afnan@cubiq.com', 'afnan'))
      LIMIT 1`,
     [normalized]
   );

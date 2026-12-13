@@ -170,7 +170,7 @@ Create a `.env.local` file in the project root:
 JWT_SECRET="replace-with-a-unique-random-secret-at-least-32-characters"
 
 # Initial accounts (required only when seeding a new database)
-INITIAL_ADMIN_USERNAME="admin"
+INITIAL_ADMIN_USERNAME="admin@cubiq.com"
 INITIAL_ADMIN_PASSWORD="replace-with-a-unique-password-at-least-12-characters"
 INITIAL_SUPERVISOR_USERNAME="supervisor"
 INITIAL_SUPERVISOR_PASSWORD="replace-with-a-unique-password-at-least-12-characters"

@@ -124,20 +124,7 @@ function saveData(data: DatabaseSchema) {
 export async function fileFindUserByUsername(username: string): Promise<User | null> {
   const db = await loadData();
   const normalized = username.trim().toLowerCase();
-  return (
-    db.users.find((u) => {
-      const uName = u.username.toLowerCase();
-      const fullName = u.name.toLowerCase();
-      if (uName === normalized || fullName === normalized) return true;
-      if (
-        u.role === 'ADMIN' &&
-        ['admin', 'md afnan', 'mdafnan', 'afnan@cubiq.com', 'afnan'].includes(normalized)
-      ) {
-        return true;
-      }
-      return false;
-    }) || null
-  );
+  return db.users.find((user) => user.username.trim().toLowerCase() === normalized) || null;
 }
 
 export async function fileGetAllUsers(): Promise<User[]> {
