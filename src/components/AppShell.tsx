@@ -249,14 +249,14 @@ export default function AppShell({ session, children }: AppShellProps) {
 
             <Link
               href={isAdmin ? '/admin' : '/supervisor'}
-              className="flex lg:hidden items-center gap-2 min-w-0"
+              className="flex lg:hidden items-center gap-1.5 shrink-0"
             >
               <img
                 src="/logo.png"
                 alt="CUBIQ Logo"
                 className="h-8 w-8 object-contain rounded-lg border border-storm-200 dark:border-white/10 bg-white p-0.5 shrink-0"
               />
-              <span className="font-extrabold text-sm text-storm-900 dark:text-[#F4F5F7] truncate">
+              <span className="font-extrabold text-sm text-storm-900 dark:text-[#F4F5F7] whitespace-nowrap">
                 CUBIQ OPS
               </span>
             </Link>

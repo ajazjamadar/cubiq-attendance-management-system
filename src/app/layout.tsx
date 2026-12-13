@@ -87,14 +87,8 @@ export default function RootLayout({
             `,
           }}
         />
-        <link
-          rel="stylesheet"
-          href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"
-          integrity="sha512-Zcn6HvY/4ddh052033010b93ca35251648a80415309605330833075252062534"
-          crossOrigin=""
-        />
       </head>
-      <body className="antialiased text-storm-900 dark:text-storm-50 bg-storm-50 dark:bg-matte-950 selection:bg-safety-500 selection:text-white transition-colors duration-200">
+      <body className="antialiased text-storm-900 dark:text-[#F4F5F7] bg-storm-50 dark:bg-[#121416] selection:bg-[#C2410C] selection:text-white transition-colors duration-200">
         <AnalyticsTracker />
         <ErrorTrackerInit />
         {children}

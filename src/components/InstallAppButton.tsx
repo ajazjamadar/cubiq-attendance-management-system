@@ -151,6 +151,9 @@ export default function InstallAppButton({
       {isOpen &&
         createPortal(
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Install CUBIQ App"
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
             onClick={() => setIsOpen(false)}
           >
