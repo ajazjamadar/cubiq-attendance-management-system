@@ -6,6 +6,7 @@ import {
   getAttendanceRecords,
   getSupervisorAttendanceRecords,
   getAllEmployees,
+  getOvertimeRequests,
 } from '@/lib/db';
 import SupervisorAttendanceClient from './SupervisorAttendanceClient';
 
@@ -24,15 +25,23 @@ export default async function SupervisorPage() {
 
   const isAdmin = session?.role === 'ADMIN';
 
-  const [employees, todayAttendance, todaySupervisorAttendance] = await Promise.all([
-    isAdmin
-      ? getAllEmployees()
-      : assignedLocation
-      ? getEmployeesByLocation(assignedLocation.location_id)
-      : Promise.resolve([]),
-    getAttendanceRecords(today),
-    getSupervisorAttendanceRecords(today),
-  ]);
+  const [employees, todayAttendance, todaySupervisorAttendance, allOtRequests] =
+    await Promise.all([
+      isAdmin
+        ? getAllEmployees()
+        : assignedLocation
+        ? getEmployeesByLocation(assignedLocation.location_id)
+        : Promise.resolve([]),
+      getAttendanceRecords(today),
+      getSupervisorAttendanceRecords(today),
+      getOvertimeRequests(),
+    ]);
+
+  const scopedOtRequests = isAdmin
+    ? allOtRequests
+    : assignedLocation
+    ? allOtRequests.filter((r) => r.location_id === assignedLocation!.location_id)
+    : [];
 
   return (
     <SupervisorAttendanceClient
@@ -42,6 +51,7 @@ export default async function SupervisorPage() {
       initialEmployees={employees}
       todayAttendance={todayAttendance}
       todaySupervisorAttendance={todaySupervisorAttendance}
+      initialOtRequests={scopedOtRequests}
     />
   );
 }

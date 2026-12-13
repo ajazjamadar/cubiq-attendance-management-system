@@ -41,6 +41,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: '/brand/cubiq-symbol-light.svg', type: 'image/svg+xml' },
       { url: '/favicon.ico' },
       { url: '/logo.png', sizes: '192x192', type: 'image/png' },
     ],

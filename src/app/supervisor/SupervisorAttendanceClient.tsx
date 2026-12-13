@@ -8,6 +8,7 @@ import {
   Employee,
   AttendanceRecord,
   SupervisorAttendanceRecord,
+  OvertimeRequest,
 } from '@/types';
 import { calculateDistanceInMeters } from '@/lib/geo';
 import { evaluatePunctuality } from '@/lib/attendance-utils';
@@ -17,6 +18,8 @@ import {
   markSupervisorCheckInAction,
   markSupervisorCheckOutAction,
 } from '@/app/actions/attendance';
+import { submitOvertimeRequestAction } from '@/app/actions/overtime';
+import { formatMinutesAsHHMM } from '@/lib/overtime-engine';
 import PageHeader from '@/components/ui/PageHeader';
 import KpiCard from '@/components/ui/KpiCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -57,6 +60,7 @@ interface Props {
   initialEmployees: Employee[];
   todayAttendance: AttendanceRecord[];
   todaySupervisorAttendance: SupervisorAttendanceRecord[];
+  initialOtRequests: OvertimeRequest[];
 }
 
 export default function SupervisorAttendanceClient({
@@ -66,12 +70,23 @@ export default function SupervisorAttendanceClient({
   initialEmployees,
   todayAttendance: initialTodayAttendance,
   todaySupervisorAttendance: initialSupervisorAttendance,
+  initialOtRequests,
 }: Props) {
   const [currentLocation, setCurrentLocation] = useState<SiteLocation | null>(activeLocation);
   const [todayAttendance, setTodayAttendance] = useState<AttendanceRecord[]>(initialTodayAttendance);
   const [supervisorAttendance, setSupervisorAttendance] = useState<SupervisorAttendanceRecord[]>(
     initialSupervisorAttendance
   );
+  const [otRequests, setOtRequests] = useState<OvertimeRequest[]>(initialOtRequests);
+  const [otModalOpen, setOtModalOpen] = useState(false);
+  const [otEmployeeId, setOtEmployeeId] = useState(initialEmployees[0]?.employee_id || '');
+  const [otWorkDate, setOtWorkDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [otIntervalStart, setOtIntervalStart] = useState('18:00');
+  const [otIntervalEnd, setOtIntervalEnd] = useState('20:00');
+  const [otIsOvernight, setOtIsOvernight] = useState(false);
+  const [otReason, setOtReason] = useState('');
+  const [otError, setOtError] = useState<string | null>(null);
+  const [otSubmitting, setOtSubmitting] = useState(false);
 
   // GPS state
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -485,6 +500,21 @@ export default function SupervisorAttendanceClient({
                   <LogOut className="w-4 h-4" />
                 )}
                 <span>Mark my check-out</span>
+              </button>
+            )}
+
+            {currentLocation && initialEmployees.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOtEmployeeId(siteEmployees[0]?.employee_id || initialEmployees[0]?.employee_id || '');
+                  setOtError(null);
+                  setOtModalOpen(true);
+                }}
+                className="btn-secondary"
+              >
+                <Clock className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+                <span>Submit OT / Correction</span>
               </button>
             )}
 
@@ -942,6 +972,263 @@ export default function SupervisorAttendanceClient({
           </div>
         </div>
       </section>
+
+      {/* 5. Assigned Site Overtime Requests */}
+      <section aria-labelledby="site-ot-heading" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 id="site-ot-heading" className="text-base font-bold text-storm-900 dark:text-[#F4F5F7]">
+              Site overtime requests
+            </h2>
+            <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">
+              Manual overtime submissions and corrections scoped strictly to {currentLocation?.location_name || 'this site'}.
+            </p>
+          </div>
+          {currentLocation && siteEmployees.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setOtEmployeeId(siteEmployees[0]?.employee_id || '');
+                setOtError(null);
+                setOtModalOpen(true);
+              }}
+              className="btn-secondary text-xs"
+            >
+              <Clock className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+              <span>Request Overtime</span>
+            </button>
+          )}
+        </div>
+
+        <div className="glass-panel rounded-2xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+                <tr>
+                  <th className="px-5 py-3">Worker</th>
+                  <th className="px-4 py-3">Work Date</th>
+                  <th className="px-4 py-3">Window / Requested</th>
+                  <th className="px-4 py-3">Payable</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-5 py-3">Reason / Reviewer Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-800 dark:text-[#F4F5F7]">
+                {otRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-8 text-center text-xs text-storm-600 dark:text-[#A3AAB7]">
+                      No overtime requests recorded for this site yet.
+                    </td>
+                  </tr>
+                ) : (
+                  otRequests.map((req) => (
+                    <tr key={req.request_id}>
+                      <td className="px-5 py-3">
+                        <div className="font-bold">{req.employee_name}</div>
+                        <div className="text-[11px] font-mono text-storm-600 dark:text-[#A3AAB7]">
+                          {req.employee_id}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">{req.work_date}</td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        {req.interval_start && req.interval_end
+                          ? `${req.interval_start.slice(0, 5)}–${req.interval_end.slice(0, 5)} (${formatMinutesAsHHMM(req.requested_minutes)})`
+                          : formatMinutesAsHHMM(req.requested_minutes)}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs font-bold text-[#C2410C] dark:text-[#FF773D]">
+                        {formatMinutesAsHHMM(req.payable_minutes)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge
+                          status={
+                            req.status === 'APPROVED'
+                              ? 'PRESENT'
+                              : req.status === 'PARTIAL'
+                              ? 'HALF_DAY'
+                              : req.status === 'REJECTED'
+                              ? 'ABSENT'
+                              : 'PENDING'
+                          }
+                          label={req.status.replace(/_/g, ' ')}
+                        />
+                      </td>
+                      <td className="px-5 py-3 text-xs text-storm-600 dark:text-[#A3AAB7]">
+                        <div>{req.reason}</div>
+                        {req.reviewer_notes && (
+                          <div className="text-[11px] text-[#C2410C] dark:text-[#FF773D] mt-0.5">
+                            Reviewer: {req.reviewer_notes}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* Modal: Submit Manual OT / Correction */}
+      {otModalOpen && currentLocation && (
+        <div
+          className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="glass-modal rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
+              <div>
+                <h2 className="font-bold text-storm-900 dark:text-[#F4F5F7] text-base">
+                  Submit Overtime / Correction
+                </h2>
+                <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">
+                  Site: {currentLocation.location_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOtModalOpen(false)}
+                className="p-1.5 rounded-lg text-storm-500 hover:text-storm-900 dark:text-[#A3AAB7] dark:hover:text-white"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setOtSubmitting(true);
+                setOtError(null);
+                const matchingAtt = todayAttendance.find(
+                  (a) => a.employee_id === otEmployeeId && a.date === otWorkDate
+                );
+                const res = await submitOvertimeRequestAction({
+                  employeeId: otEmployeeId,
+                  locationId: currentLocation.location_id,
+                  workDate: otWorkDate,
+                  intervalStart: otIntervalStart,
+                  intervalEnd: otIntervalEnd,
+                  isOvernight: otIsOvernight,
+                  reason: otReason,
+                  attendanceId: matchingAtt?.attendance_id,
+                  source: 'SUPERVISOR_MANUAL',
+                });
+                setOtSubmitting(false);
+                if (!res.success || !res.request) {
+                  setOtError(res.error || 'Could not submit overtime request.');
+                  return;
+                }
+                setOtRequests([res.request, ...otRequests]);
+                setFeedback({
+                  type: 'success',
+                  message: `Overtime request ${res.request.request_id} queued for payroll admin review.`,
+                });
+                setOtReason('');
+                setOtModalOpen(false);
+              }}
+              className="space-y-4"
+            >
+              {otError && <FeedbackBanner type="error" message={otError} />}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                  Site Worker *
+                </label>
+                <select
+                  required
+                  value={otEmployeeId}
+                  onChange={(e) => setOtEmployeeId(e.target.value)}
+                  className="control-input w-full"
+                >
+                  {siteEmployees.map((emp) => (
+                    <option key={emp.employee_id} value={emp.employee_id}>
+                      {emp.name} ({emp.employee_id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    Work Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={otWorkDate}
+                    onChange={(e) => setOtWorkDate(e.target.value)}
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    OT Start *
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={otIntervalStart}
+                    onChange={(e) => setOtIntervalStart(e.target.value)}
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                    OT End *
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={otIntervalEnd}
+                    onChange={(e) => setOtIntervalEnd(e.target.value)}
+                    className="control-input w-full font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-storm-700 dark:text-[#C5CBD6] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={otIsOvernight}
+                  onChange={(e) => setOtIsOvernight(e.target.checked)}
+                />
+                <span>Interval crosses midnight (overnight attribution to work date)</span>
+              </label>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-storm-700 dark:text-[#A3AAB7] mb-1.5">
+                  Reason / Scope of Extra Work *
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  placeholder="Describe task or shift handover reason (minimum 5 characters)..."
+                  value={otReason}
+                  onChange={(e) => setOtReason(e.target.value)}
+                  className="control-input w-full text-xs py-2"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-storm-200 dark:border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setOtModalOpen(false)}
+                  className="btn-ghost"
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={otSubmitting} className="btn-primary">
+                  {otSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Submit OT Request</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

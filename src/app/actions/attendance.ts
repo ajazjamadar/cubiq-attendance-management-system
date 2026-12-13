@@ -594,3 +594,176 @@ export async function generateAttendanceCsv(type: 'employee' | 'supervisor', dat
     return [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
   }
 }
+
+export interface MonthlySheetEntryInput {
+  date: string; // YYYY-MM-DD
+  action: 'UPSERT' | 'CLEAR';
+  checkIn?: string;
+  checkOut?: string;
+  status?: AttendanceStatus;
+  notes?: string;
+}
+
+/**
+ * ADMIN: Bulk save or update up to 31 days of attendance for one employee in a single sheet
+ */
+export async function adminSaveMonthlySheetAction(params: {
+  employeeId: string;
+  locationId: string;
+  month: string;
+  entries: MonthlySheetEntryInput[];
+}) {
+  try {
+    const session = await requireAdminSession();
+
+    const [employees, location, existingRecords] = await Promise.all([
+      getAllEmployees(),
+      getLocationById(params.locationId),
+      getAttendanceRecords(),
+    ]);
+
+    const emp = employees.find((e) => e.employee_id === params.employeeId);
+    if (!emp) {
+      return { success: false, error: 'Selected employee was not found.' };
+    }
+    if (!location) {
+      return { success: false, error: 'Selected site location does not exist.' };
+    }
+
+    const existingByDate = new Map<string, AttendanceRecord>();
+    existingRecords.forEach((rec) => {
+      if (rec.employee_id === emp.employee_id && rec.date.startsWith(params.month)) {
+        existingByDate.set(rec.date, rec);
+      }
+    });
+
+    let createdCount = 0;
+    let updatedCount = 0;
+    let deletedCount = 0;
+
+    for (const item of params.entries) {
+      if (!item.date || !item.date.startsWith(params.month)) continue;
+
+      const existing = existingByDate.get(item.date);
+
+      if (item.action === 'CLEAR') {
+        if (existing) {
+          await deleteAttendanceRecord(existing.attendance_id);
+          deletedCount += 1;
+        }
+        continue;
+      }
+
+      const rawIn = (item.checkIn || '').trim();
+      const rawOut = (item.checkOut || '').trim();
+
+      if (item.status === 'ABSENT') {
+        const checkInNorm = rawIn ? normalizeTimeToSeconds(rawIn) : '00:00:00';
+        const checkOutNorm = rawOut && rawOut !== '-' ? normalizeTimeToSeconds(rawOut) : '-';
+        if (existing) {
+          await updateAttendanceRecord({
+            attendance_id: existing.attendance_id,
+            date: item.date,
+            check_in: checkInNorm,
+            check_out: checkOutNorm,
+            status: 'ABSENT',
+            notes: item.notes || `Monthly sheet (${session.name})`,
+          });
+          updatedCount += 1;
+        } else {
+          await recordEmployeeCheckIn({
+            attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 900 + 100)}`,
+            employee_id: emp.employee_id,
+            name: emp.name,
+            date: item.date,
+            check_in: checkInNorm,
+            check_out: checkOutNorm,
+            latitude: location.latitude,
+            longitude: location.longitude,
+            status: 'ABSENT',
+            location_name: location.location_name,
+            notes: item.notes || `Monthly sheet (${session.name})`,
+          });
+          createdCount += 1;
+        }
+        continue;
+      }
+
+      if (!rawIn) {
+        if (existing) {
+          await deleteAttendanceRecord(existing.attendance_id);
+          deletedCount += 1;
+        }
+        continue;
+      }
+
+      const checkInNorm = normalizeTimeToSeconds(rawIn);
+      const checkOutNorm = rawOut && rawOut !== '-' ? normalizeTimeToSeconds(rawOut) : '-';
+
+      const timingValidation = validateAttendanceTimingInput({
+        date: item.date,
+        checkIn: checkInNorm,
+        checkOut: checkOutNorm,
+      });
+      if (!timingValidation.valid) {
+        return {
+          success: false,
+          error: `Day ${item.date}: ${timingValidation.error}`,
+        };
+      }
+
+      const punctuality = evaluatePunctuality(
+        checkInNorm,
+        location.shift_start || '09:00',
+        location.grace_minutes ?? 15
+      );
+      const finalStatus =
+        item.status || (punctuality === 'LATE' ? 'LATE' : 'PRESENT');
+
+      if (existing) {
+        await updateAttendanceRecord({
+          attendance_id: existing.attendance_id,
+          date: item.date,
+          check_in: checkInNorm,
+          check_out: checkOutNorm,
+          status: finalStatus,
+          notes: item.notes || existing.notes || `Monthly sheet (${session.name})`,
+        });
+        updatedCount += 1;
+      } else {
+        await recordEmployeeCheckIn({
+          attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 900 + 100)}`,
+          employee_id: emp.employee_id,
+          name: emp.name,
+          date: item.date,
+          check_in: checkInNorm,
+          check_out: checkOutNorm,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          status: finalStatus,
+          location_name: location.location_name,
+          notes: item.notes || `Monthly sheet (${session.name})`,
+        });
+        createdCount += 1;
+      }
+    }
+
+    const refreshedRecords = await getAttendanceRecords();
+
+    revalidatePath('/admin');
+    revalidatePath('/admin/attendance');
+    revalidatePath('/admin/reports');
+    revalidatePath('/admin/payroll');
+    revalidatePath('/supervisor');
+
+    return {
+      success: true,
+      summary: { createdCount, updatedCount, deletedCount },
+      records: refreshedRecords,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to save monthly attendance sheet.';
+    await captureError({ source: 'SERVER', message: msg, path: '/admin/attendance' });
+    return { success: false, error: msg };
+  }
+}

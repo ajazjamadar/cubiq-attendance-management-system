@@ -10,6 +10,7 @@ import {
   Clock,
 } from 'lucide-react';
 import InstallAppButton from '@/components/InstallAppButton';
+import BrandMark from '@/components/BrandMark';
 
 export const revalidate = 0;
 
@@ -41,13 +42,7 @@ export default function PublicHomePage() {
             href="/"
             className="flex items-center gap-3 rounded-xl py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D]"
           >
-            <img
-              src="/logo.png"
-              alt="CUBIQ Logo"
-              width={36}
-              height={36}
-              className="h-9 w-9 rounded-xl object-contain bg-white p-0.5 border border-white/10 shrink-0"
-            />
+            <BrandMark variant="dark" size={36} className="h-9 w-9" />
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-base tracking-tight text-[#F4F5F7]">
                 CUBIQ OPS
@@ -218,13 +213,7 @@ export default function PublicHomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2.5">
-              <img
-                src="/logo.png"
-                alt="CUBIQ Logo"
-                width={28}
-                height={28}
-                className="h-7 w-7 rounded-lg object-contain bg-white p-0.5 border border-white/10"
-              />
+              <BrandMark variant="dark" size={28} className="h-7 w-7" />
               <span className="font-extrabold text-sm tracking-tight text-[#F4F5F7]">
                 CUBIQ OPS
               </span>

@@ -5,6 +5,9 @@ import {
   getAllLocations,
   getAttendanceRecords,
   getSupervisorAttendanceRecords,
+  getOvertimePolicies,
+  getHolidays,
+  getOvertimeRequests,
 } from '@/lib/db';
 import AdminAttendanceClient from './AdminAttendanceClient';
 
@@ -16,18 +19,30 @@ interface PageProps {
     location?: string;
     status?: string;
     tab?: string;
+    view?: string;
   };
 }
 
 export default async function AdminAttendancePage({ searchParams }: PageProps) {
-  const [employees, users, locations, employeeAttendance, supervisorAttendance] =
-    await Promise.all([
-      getAllEmployees(),
-      getAllUsers(),
-      getAllLocations(),
-      getAttendanceRecords(),
-      getSupervisorAttendanceRecords(),
-    ]);
+  const [
+    employees,
+    users,
+    locations,
+    employeeAttendance,
+    supervisorAttendance,
+    overtimePolicies,
+    holidays,
+    overtimeRequests,
+  ] = await Promise.all([
+    getAllEmployees(),
+    getAllUsers(),
+    getAllLocations(),
+    getAttendanceRecords(),
+    getSupervisorAttendanceRecords(),
+    getOvertimePolicies(),
+    getHolidays(),
+    getOvertimeRequests(),
+  ]);
 
   const supervisors = users.filter((u) => u.role === 'SUPERVISOR');
 
@@ -38,10 +53,20 @@ export default async function AdminAttendancePage({ searchParams }: PageProps) {
       locations={locations}
       initialEmployeeAttendance={employeeAttendance}
       initialSupervisorAttendance={supervisorAttendance}
+      initialPolicies={overtimePolicies}
+      initialHolidays={holidays}
+      initialOvertimeRequests={overtimeRequests}
       initialDate={searchParams?.date || ''}
       initialLocation={searchParams?.location || 'ALL'}
       initialStatus={searchParams?.status || 'ALL'}
       initialTab={searchParams?.tab === 'SUPERVISOR' ? 'SUPERVISOR' : 'EMPLOYEE'}
+      initialView={
+        searchParams?.view === 'ot'
+          ? 'OT_REVIEW'
+          : searchParams?.view === 'sheet'
+          ? 'MONTHLY_SHEET'
+          : 'LOGS'
+      }
     />
   );
 }

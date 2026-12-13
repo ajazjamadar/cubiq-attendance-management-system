@@ -9,6 +9,10 @@ import {
   AnalyticsEvent,
   ErrorLogRecord,
   DatabaseBackup,
+  OvertimePolicy,
+  HolidayRecord,
+  OvertimeRequest,
+  FinalizedPayrollRun,
 } from '@/types';
 import {
   isSqlConfigured,
@@ -48,6 +52,17 @@ import {
   sqlRecordErrorLog,
   sqlClearErrorLogs,
   sqlRestoreBackup,
+  sqlGetOvertimePolicies,
+  sqlUpsertOvertimePolicy,
+  sqlGetHolidays,
+  sqlCreateHoliday,
+  sqlDeleteHoliday,
+  sqlGetOvertimeRequests,
+  sqlCreateOvertimeRequest,
+  sqlUpdateOvertimeRequestWithVersion,
+  sqlGetPayrollRuns,
+  sqlSavePayrollRun,
+  sqlUpdatePayrollRunWithVersion,
 } from './sql';
 import {
   isGoogleSheetsConfigured,
@@ -95,6 +110,17 @@ import {
   fileRecordErrorLog,
   fileClearErrorLogs,
   fileRestoreAllData,
+  fileGetOvertimePolicies,
+  fileUpsertOvertimePolicy,
+  fileGetHolidays,
+  fileCreateHoliday,
+  fileDeleteHoliday,
+  fileGetOvertimeRequests,
+  fileCreateOvertimeRequest,
+  fileUpdateOvertimeRequestWithVersion,
+  fileGetPayrollRuns,
+  fileSavePayrollRun,
+  fileUpdatePayrollRunWithVersion,
 } from './file-store';
 import { getSeedData } from './seed';
 
@@ -897,4 +923,96 @@ export async function restoreDatabaseBackup(backup: DatabaseBackup): Promise<voi
     return;
   }
   await fileRestoreAllData(backup.data);
+}
+
+// ==========================================
+// OVERTIME POLICIES, HOLIDAYS, REQUESTS & PAYROLL RUNS
+// ==========================================
+
+export async function getOvertimePolicies(): Promise<OvertimePolicy[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetOvertimePolicies();
+  }
+  return await fileGetOvertimePolicies();
+}
+
+export async function upsertOvertimePolicy(policy: OvertimePolicy): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlUpsertOvertimePolicy(policy);
+    return;
+  }
+  await fileUpsertOvertimePolicy(policy);
+}
+
+export async function getHolidays(): Promise<HolidayRecord[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetHolidays();
+  }
+  return await fileGetHolidays();
+}
+
+export async function createHoliday(holiday: HolidayRecord): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlCreateHoliday(holiday);
+    return;
+  }
+  await fileCreateHoliday(holiday);
+}
+
+export async function deleteHoliday(holidayId: string): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlDeleteHoliday(holidayId);
+    return;
+  }
+  await fileDeleteHoliday(holidayId);
+}
+
+export async function getOvertimeRequests(): Promise<OvertimeRequest[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetOvertimeRequests();
+  }
+  return await fileGetOvertimeRequests();
+}
+
+export async function createOvertimeRequest(req: OvertimeRequest): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlCreateOvertimeRequest(req);
+    return;
+  }
+  await fileCreateOvertimeRequest(req);
+}
+
+export async function updateOvertimeRequestWithVersion(
+  updated: OvertimeRequest,
+  expectedVersion: number
+): Promise<boolean> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlUpdateOvertimeRequestWithVersion(updated, expectedVersion);
+  }
+  return await fileUpdateOvertimeRequestWithVersion(updated, expectedVersion);
+}
+
+export async function getPayrollRuns(): Promise<FinalizedPayrollRun[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetPayrollRuns();
+  }
+  return await fileGetPayrollRuns();
+}
+
+export async function savePayrollRun(run: FinalizedPayrollRun): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlSavePayrollRun(run);
+    return;
+  }
+  await fileSavePayrollRun(run);
+}
+
+export async function updatePayrollRunWithVersion(
+  updated: FinalizedPayrollRun,
+  expectedVersion: number
+): Promise<boolean> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlUpdatePayrollRunWithVersion(updated, expectedVersion);
+  }
+  return await fileUpdatePayrollRunWithVersion(updated, expectedVersion);
 }

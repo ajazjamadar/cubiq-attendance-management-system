@@ -10,8 +10,13 @@ import {
   ApiKeyRecord,
   AnalyticsEvent,
   ErrorLogRecord,
+  OvertimePolicy,
+  HolidayRecord,
+  OvertimeRequest,
+  FinalizedPayrollRun,
 } from '@/types';
 import { getSeedData } from './seed';
+import { DEFAULT_BASELINE_POLICY } from './overtime-engine';
 
 export interface DatabaseSchema {
   users: User[];
@@ -22,6 +27,10 @@ export interface DatabaseSchema {
   apiKeys?: ApiKeyRecord[];
   analyticsEvents?: AnalyticsEvent[];
   errorLogs?: ErrorLogRecord[];
+  overtimePolicies?: OvertimePolicy[];
+  holidays?: HolidayRecord[];
+  overtimeRequests?: OvertimeRequest[];
+  payrollRuns?: FinalizedPayrollRun[];
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -52,6 +61,13 @@ async function loadData(): Promise<DatabaseSchema> {
           apiKeys: parsed.apiKeys || [],
           analyticsEvents: parsed.analyticsEvents || [],
           errorLogs: parsed.errorLogs || [],
+          overtimePolicies:
+            Array.isArray(parsed.overtimePolicies) && parsed.overtimePolicies.length > 0
+              ? parsed.overtimePolicies
+              : [DEFAULT_BASELINE_POLICY],
+          holidays: parsed.holidays || [],
+          overtimeRequests: parsed.overtimeRequests || [],
+          payrollRuns: parsed.payrollRuns || [],
         };
         return cachedData;
       }
@@ -70,6 +86,10 @@ async function loadData(): Promise<DatabaseSchema> {
     apiKeys: [],
     analyticsEvents: [],
     errorLogs: [],
+    overtimePolicies: [DEFAULT_BASELINE_POLICY],
+    holidays: [],
+    overtimeRequests: [],
+    payrollRuns: [],
   };
 
   saveData(cachedData);
@@ -79,10 +99,17 @@ async function loadData(): Promise<DatabaseSchema> {
 function saveData(data: DatabaseSchema) {
   try {
     ensureDataDirectory();
-    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf-8');
+    fs.renameSync(tmpFile, DB_FILE);
     cachedData = data;
   } catch (err) {
-    console.error('Failed to save to local database file:', err);
+    try {
+      fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
+      cachedData = data;
+    } catch (innerErr) {
+      console.error('Failed to save to local database file:', innerErr);
+    }
   }
 }
 
@@ -418,6 +445,117 @@ export async function fileRestoreAllData(snapshot: Partial<DatabaseSchema>): Pro
     apiKeys: current.apiKeys || [],
     analyticsEvents: current.analyticsEvents || [],
     errorLogs: current.errorLogs || [],
+    overtimePolicies:
+      Array.isArray(snapshot.overtimePolicies) && snapshot.overtimePolicies.length > 0
+        ? snapshot.overtimePolicies
+        : current.overtimePolicies || [DEFAULT_BASELINE_POLICY],
+    holidays: Array.isArray(snapshot.holidays) ? snapshot.holidays : current.holidays || [],
+    overtimeRequests: Array.isArray(snapshot.overtimeRequests)
+      ? snapshot.overtimeRequests
+      : current.overtimeRequests || [],
+    payrollRuns: Array.isArray(snapshot.payrollRuns)
+      ? snapshot.payrollRuns
+      : current.payrollRuns || [],
   };
   saveData(next);
+}
+
+// ==========================================
+// OVERTIME POLICIES, HOLIDAYS, REQUESTS & PAYROLL RUNS
+// ==========================================
+
+export async function fileGetOvertimePolicies(): Promise<OvertimePolicy[]> {
+  const db = await loadData();
+  return [...(db.overtimePolicies || [DEFAULT_BASELINE_POLICY])];
+}
+
+export async function fileUpsertOvertimePolicy(policy: OvertimePolicy): Promise<void> {
+  const db = await loadData();
+  db.overtimePolicies = db.overtimePolicies || [DEFAULT_BASELINE_POLICY];
+  const idx = db.overtimePolicies.findIndex((p) => p.policy_id === policy.policy_id);
+  if (idx !== -1) {
+    db.overtimePolicies[idx] = policy;
+  } else {
+    db.overtimePolicies.unshift(policy);
+  }
+  saveData(db);
+}
+
+export async function fileGetHolidays(): Promise<HolidayRecord[]> {
+  const db = await loadData();
+  return [...(db.holidays || [])];
+}
+
+export async function fileCreateHoliday(holiday: HolidayRecord): Promise<void> {
+  const db = await loadData();
+  db.holidays = db.holidays || [];
+  db.holidays.push(holiday);
+  saveData(db);
+}
+
+export async function fileDeleteHoliday(holidayId: string): Promise<void> {
+  const db = await loadData();
+  db.holidays = (db.holidays || []).filter((h) => h.holiday_id !== holidayId);
+  saveData(db);
+}
+
+export async function fileGetOvertimeRequests(): Promise<OvertimeRequest[]> {
+  const db = await loadData();
+  return [...(db.overtimeRequests || [])];
+}
+
+export async function fileCreateOvertimeRequest(req: OvertimeRequest): Promise<void> {
+  const db = await loadData();
+  db.overtimeRequests = db.overtimeRequests || [];
+  db.overtimeRequests.unshift(req);
+  saveData(db);
+}
+
+export async function fileUpdateOvertimeRequestWithVersion(
+  updated: OvertimeRequest,
+  expectedVersion: number
+): Promise<boolean> {
+  const db = await loadData();
+  db.overtimeRequests = db.overtimeRequests || [];
+  const idx = db.overtimeRequests.findIndex((r) => r.request_id === updated.request_id);
+  if (idx === -1) return false;
+  if (db.overtimeRequests[idx].version !== expectedVersion) {
+    return false;
+  }
+  db.overtimeRequests[idx] = updated;
+  saveData(db);
+  return true;
+}
+
+export async function fileGetPayrollRuns(): Promise<FinalizedPayrollRun[]> {
+  const db = await loadData();
+  return [...(db.payrollRuns || [])];
+}
+
+export async function fileSavePayrollRun(run: FinalizedPayrollRun): Promise<void> {
+  const db = await loadData();
+  db.payrollRuns = db.payrollRuns || [];
+  const idx = db.payrollRuns.findIndex((r) => r.run_id === run.run_id);
+  if (idx !== -1) {
+    db.payrollRuns[idx] = run;
+  } else {
+    db.payrollRuns.unshift(run);
+  }
+  saveData(db);
+}
+
+export async function fileUpdatePayrollRunWithVersion(
+  updated: FinalizedPayrollRun,
+  expectedVersion: number
+): Promise<boolean> {
+  const db = await loadData();
+  db.payrollRuns = db.payrollRuns || [];
+  const idx = db.payrollRuns.findIndex((r) => r.run_id === updated.run_id);
+  if (idx === -1) return false;
+  if (db.payrollRuns[idx].version !== expectedVersion) {
+    return false;
+  }
+  db.payrollRuns[idx] = updated;
+  saveData(db);
+  return true;
 }

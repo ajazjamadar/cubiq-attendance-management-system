@@ -9,8 +9,13 @@ import {
   ApiKeyRecord,
   AnalyticsEvent,
   ErrorLogRecord,
+  OvertimePolicy,
+  HolidayRecord,
+  OvertimeRequest,
+  FinalizedPayrollRun,
 } from '@/types';
 import { getSeedData } from './seed';
+import { DEFAULT_BASELINE_POLICY } from './overtime-engine';
 
 let pool: Pool | null = null;
 let initialized = false;
@@ -191,6 +196,45 @@ export async function initializeSqlTables(): Promise<void> {
       path VARCHAR(255),
       user_id VARCHAR(64),
       created_at VARCHAR(64) NOT NULL
+    );
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS overtime_policies (
+      policy_id VARCHAR(64) PRIMARY KEY,
+      payload JSONB NOT NULL
+    );
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS holidays (
+      holiday_id VARCHAR(64) PRIMARY KEY,
+      date VARCHAR(32) NOT NULL,
+      name VARCHAR(255) NOT NULL,
+      location_id VARCHAR(64) NOT NULL
+    );
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS overtime_requests (
+      request_id VARCHAR(64) PRIMARY KEY,
+      employee_id VARCHAR(64) NOT NULL,
+      location_id VARCHAR(64) NOT NULL,
+      work_date VARCHAR(32) NOT NULL,
+      status VARCHAR(32) NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      payload JSONB NOT NULL
+    );
+  `);
+
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS payroll_runs (
+      run_id VARCHAR(64) PRIMARY KEY,
+      month VARCHAR(16) NOT NULL,
+      location_scope VARCHAR(64) NOT NULL,
+      status VARCHAR(32) NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      payload JSONB NOT NULL
     );
   `);
 
@@ -984,4 +1028,109 @@ export async function sqlRestoreBackup(data: {
   } finally {
     client.release();
   }
+}
+
+export async function sqlGetOvertimePolicies(): Promise<OvertimePolicy[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT payload FROM overtime_policies');
+  if (res.rows.length === 0) return [DEFAULT_BASELINE_POLICY];
+  return res.rows.map((r) => r.payload as OvertimePolicy);
+}
+
+export async function sqlUpsertOvertimePolicy(policy: OvertimePolicy): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO overtime_policies (policy_id, payload) VALUES ($1, $2)
+     ON CONFLICT (policy_id) DO UPDATE SET payload = EXCLUDED.payload`,
+    [policy.policy_id, JSON.stringify(policy)]
+  );
+}
+
+export async function sqlGetHolidays(): Promise<HolidayRecord[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT holiday_id, date, name, location_id FROM holidays ORDER BY date ASC');
+  return res.rows as HolidayRecord[];
+}
+
+export async function sqlCreateHoliday(holiday: HolidayRecord): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO holidays (holiday_id, date, name, location_id) VALUES ($1, $2, $3, $4)`,
+    [holiday.holiday_id, holiday.date, holiday.name, holiday.location_id]
+  );
+}
+
+export async function sqlDeleteHoliday(holidayId: string): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query('DELETE FROM holidays WHERE holiday_id = $1', [holidayId]);
+}
+
+export async function sqlGetOvertimeRequests(): Promise<OvertimeRequest[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT payload FROM overtime_requests ORDER BY work_date DESC');
+  return res.rows.map((r) => r.payload as OvertimeRequest);
+}
+
+export async function sqlCreateOvertimeRequest(req: OvertimeRequest): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO overtime_requests (request_id, employee_id, location_id, work_date, status, version, payload)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [req.request_id, req.employee_id, req.location_id, req.work_date, req.status, req.version, JSON.stringify(req)]
+  );
+}
+
+export async function sqlUpdateOvertimeRequestWithVersion(
+  updated: OvertimeRequest,
+  expectedVersion: number
+): Promise<boolean> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query(
+    `UPDATE overtime_requests
+     SET status = $1, version = $2, payload = $3
+     WHERE request_id = $4 AND version = $5`,
+    [updated.status, updated.version, JSON.stringify(updated), updated.request_id, expectedVersion]
+  );
+  return (res.rowCount || 0) > 0;
+}
+
+export async function sqlGetPayrollRuns(): Promise<FinalizedPayrollRun[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT payload FROM payroll_runs ORDER BY month DESC');
+  return res.rows.map((r) => r.payload as FinalizedPayrollRun);
+}
+
+export async function sqlSavePayrollRun(run: FinalizedPayrollRun): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO payroll_runs (run_id, month, location_scope, status, version, payload)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (run_id) DO UPDATE SET status = EXCLUDED.status, version = EXCLUDED.version, payload = EXCLUDED.payload`,
+    [run.run_id, run.month, run.location_scope, run.status, run.version, JSON.stringify(run)]
+  );
+}
+
+export async function sqlUpdatePayrollRunWithVersion(
+  updated: FinalizedPayrollRun,
+  expectedVersion: number
+): Promise<boolean> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query(
+    `UPDATE payroll_runs
+     SET status = $1, version = $2, payload = $3
+     WHERE run_id = $4 AND version = $5`,
+    [updated.status, updated.version, JSON.stringify(updated), updated.run_id, expectedVersion]
+  );
+  return (res.rowCount || 0) > 0;
 }

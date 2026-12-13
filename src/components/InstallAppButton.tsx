@@ -15,6 +15,7 @@ import {
   ExternalLink,
   ChevronRight,
 } from 'lucide-react';
+import BrandMark from '@/components/BrandMark';
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -164,11 +165,7 @@ export default function InstallAppButton({
               {/* Modal Header */}
               <div className="p-5 sm:p-6 border-b border-storm-200 dark:border-white/[0.08] flex items-start justify-between gap-4 bg-storm-100/60 dark:bg-matte-850/80">
                 <div className="flex items-center gap-3.5">
-                  <img
-                    src="/logo.png"
-                    alt="CUBIQ App Icon"
-                    className="h-12 w-12 rounded-xl object-contain bg-white dark:bg-matte-800 border border-storm-200 dark:border-white/10 p-1 shadow-xs shrink-0"
-                  />
+                  <BrandMark variant="auto" size={44} className="h-11 w-11" />
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-base text-storm-900 dark:text-white">

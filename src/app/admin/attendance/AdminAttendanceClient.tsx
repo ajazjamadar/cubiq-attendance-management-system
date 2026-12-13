@@ -9,6 +9,9 @@ import {
   AttendanceRecord,
   SupervisorAttendanceRecord,
   AttendanceStatus,
+  OvertimePolicy,
+  HolidayRecord,
+  OvertimeRequest,
 } from '@/types';
 import {
   adminCreateAttendanceAction,
@@ -16,10 +19,18 @@ import {
   adminDeleteAttendanceAction,
 } from '@/app/actions/attendance';
 import { calculateHoursWorked } from '@/lib/attendance-utils';
+import {
+  evaluateAttendanceOvertime,
+  formatMinutesAsHHMM,
+  AttendanceOvertimeBreakdown,
+} from '@/lib/overtime-engine';
+import { getDefaultMonthlyPay } from '@/lib/payroll';
 import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
 import StatusBadge from '@/components/ui/StatusBadge';
 import FeedbackBanner from '@/components/ui/FeedbackBanner';
+import MonthlyAttendanceSheet from '@/components/MonthlyAttendanceSheet';
+import OvertimeReviewQueue from '@/components/OvertimeReviewQueue';
 import {
   Plus,
   Edit2,
@@ -35,6 +46,10 @@ import {
   Compass,
   ChevronLeft,
   ChevronRight,
+  TableProperties,
+  ClipboardCheck,
+  Eye,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface Props {
@@ -43,10 +58,14 @@ interface Props {
   locations: SiteLocation[];
   initialEmployeeAttendance: AttendanceRecord[];
   initialSupervisorAttendance: SupervisorAttendanceRecord[];
+  initialPolicies: OvertimePolicy[];
+  initialHolidays: HolidayRecord[];
+  initialOvertimeRequests: OvertimeRequest[];
   initialDate?: string;
   initialLocation?: string;
   initialStatus?: string;
   initialTab?: 'EMPLOYEE' | 'SUPERVISOR';
+  initialView?: 'LOGS' | 'MONTHLY_SHEET' | 'OT_REVIEW';
 }
 
 const PAGE_SIZE = 12;
@@ -57,17 +76,29 @@ export default function AdminAttendanceClient({
   locations,
   initialEmployeeAttendance,
   initialSupervisorAttendance,
+  initialPolicies,
+  initialHolidays,
+  initialOvertimeRequests,
   initialDate = '',
   initialLocation = 'ALL',
   initialStatus = 'ALL',
   initialTab = 'EMPLOYEE',
+  initialView = 'LOGS',
 }: Props) {
   const [empRecords, setEmpRecords] = useState<AttendanceRecord[]>(initialEmployeeAttendance);
   const [supRecords, setSupRecords] = useState<SupervisorAttendanceRecord[]>(
     initialSupervisorAttendance
   );
+  const [overtimeRequests, setOvertimeRequests] = useState<OvertimeRequest[]>(
+    initialOvertimeRequests
+  );
 
+  const [viewMode, setViewMode] = useState<'LOGS' | 'MONTHLY_SHEET' | 'OT_REVIEW'>(initialView);
   const [activeTab, setActiveTab] = useState<'EMPLOYEE' | 'SUPERVISOR'>(initialTab);
+  const [inspectOt, setInspectOt] = useState<{
+    record: AttendanceRecord;
+    evalResult: AttendanceOvertimeBreakdown;
+  } | null>(null);
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState(initialDate);
   const [locationFilter, setLocationFilter] = useState(initialLocation);
@@ -117,6 +148,53 @@ export default function AdminAttendanceClient({
     locations.forEach((l) => m.set(l.location_id, l.location_name));
     return m;
   }, [locations]);
+
+  const employeeByIdMap = useMemo(() => {
+    const m = new Map<string, Employee>();
+    employees.forEach((e) => m.set(e.employee_id, e));
+    return m;
+  }, [employees]);
+
+  const locationByIdMap = useMemo(() => {
+    const m = new Map<string, SiteLocation>();
+    locations.forEach((l) => m.set(l.location_id, l));
+    return m;
+  }, [locations]);
+
+  const otRequestMap = useMemo(() => {
+    const m = new Map<string, OvertimeRequest>();
+    overtimeRequests.forEach((r) => {
+      if (r.attendance_id) m.set(`ATT:${r.attendance_id}`, r);
+      m.set(`ED:${r.employee_id}_${r.work_date}`, r);
+    });
+    return m;
+  }, [overtimeRequests]);
+
+  const pendingOtCount = useMemo(
+    () =>
+      overtimeRequests.filter(
+        (r) => r.status === 'PENDING' || r.status === 'NEEDS_CORRECTION'
+      ).length,
+    [overtimeRequests]
+  );
+
+  const evaluateRowOt = (rec: AttendanceRecord): AttendanceOvertimeBreakdown | null => {
+    const emp = employeeByIdMap.get(rec.employee_id);
+    if (!emp) return null;
+    const loc = locationByIdMap.get(emp.location_id);
+    const req =
+      otRequestMap.get(`ATT:${rec.attendance_id}`) ||
+      otRequestMap.get(`ED:${rec.employee_id}_${rec.date}`);
+    return evaluateAttendanceOvertime({
+      record: rec,
+      overtimeRequest: req,
+      employee: emp,
+      location: loc,
+      policies: initialPolicies,
+      holidays: initialHolidays,
+      employeeMonthlyPay: emp.monthly_pay ?? getDefaultMonthlyPay(emp.designation),
+    });
+  };
 
   const filteredEmp = useMemo(() => {
     return empRecords.filter((r) => {
@@ -224,11 +302,15 @@ export default function AdminAttendanceClient({
         'Check-In',
         'Check-Out',
         'Hours Worked',
+        'Suggested OT',
+        'Payable OT',
+        'OT Status',
         'Status',
         'Notes',
       ];
       const rows = filteredEmp.map((r) => {
         const hrs = calculateHoursWorked(r.check_in, r.check_out);
+        const ot = evaluateRowOt(r);
         return [
           r.attendance_id,
           r.employee_id,
@@ -238,6 +320,9 @@ export default function AdminAttendanceClient({
           r.check_in,
           r.check_out || '-',
           `"${hrs.formatted}"`,
+          ot ? formatMinutesAsHHMM(ot.suggestedRoundedMinutes) : '00:00',
+          ot ? formatMinutesAsHHMM(ot.payableMinutes) : '00:00',
+          ot ? ot.reviewStatus : 'NONE',
           r.status,
           `"${(r.notes || '').replace(/"/g, '""')}"`,
         ].join(',');
@@ -415,9 +500,38 @@ export default function AdminAttendanceClient({
       {/* 1. Page Header & Primary Action */}
       <PageHeader
         title="Attendance"
-        description="Review check-ins, resolve exceptions, adjust shift timings, or export site logs."
+        description="Review check-ins, inspect calculated overtime breakdowns, manage OT approvals, or enter the 31-day monthly sheet."
         actions={
           <>
+            <button
+              type="button"
+              onClick={() => setViewMode('LOGS')}
+              className={viewMode === 'LOGS' ? 'btn-primary' : 'btn-secondary'}
+            >
+              <Clock className="w-4 h-4" />
+              <span>Daily Logs</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('OT_REVIEW')}
+              className={viewMode === 'OT_REVIEW' ? 'btn-primary' : 'btn-secondary'}
+            >
+              <ClipboardCheck className="w-4 h-4" />
+              <span>Overtime to Review</span>
+              {pendingOtCount > 0 && (
+                <span className="ml-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[#FF661F] text-[#111315]">
+                  {pendingOtCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('MONTHLY_SHEET')}
+              className={viewMode === 'MONTHLY_SHEET' ? 'btn-primary' : 'btn-secondary'}
+            >
+              <TableProperties className="w-4 h-4" />
+              <span>31-Day Monthly Sheet</span>
+            </button>
             <Link href="/supervisor" className="btn-secondary">
               <Compass className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
               <span>Field Portal</span>
@@ -441,6 +555,26 @@ export default function AdminAttendanceClient({
           onDismiss={() => setFeedback(null)}
         />
       )}
+
+      {viewMode === 'MONTHLY_SHEET' ? (
+        <MonthlyAttendanceSheet
+          employees={employees}
+          locations={locations}
+          allRecords={empRecords}
+          onRecordsUpdated={(updated) => setEmpRecords(updated)}
+        />
+      ) : viewMode === 'OT_REVIEW' ? (
+        <OvertimeReviewQueue
+          employees={employees}
+          locations={locations}
+          attendanceRecords={empRecords}
+          policies={initialPolicies}
+          holidays={initialHolidays}
+          initialRequests={overtimeRequests}
+          onRequestsChanged={(next) => setOvertimeRequests(next)}
+        />
+      ) : (
+        <>
 
       {/* 2. Filters & Export Bar */}
       <FilterBar
@@ -577,6 +711,7 @@ export default function AdminAttendanceClient({
                 <th className="px-4 py-3.5">Check-in</th>
                 <th className="px-4 py-3.5">Check-out</th>
                 <th className="px-4 py-3.5">Hours</th>
+                {activeTab === 'EMPLOYEE' && <th className="px-4 py-3.5">Overtime</th>}
                 <th className="px-4 py-3.5">Status</th>
                 <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
@@ -585,7 +720,7 @@ export default function AdminAttendanceClient({
               {activeTab === 'EMPLOYEE' ? (
                 paginatedEmp.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-storm-600 dark:text-[#A3AAB7] text-sm">
+                    <td colSpan={8} className="px-6 py-12 text-center text-storm-600 dark:text-[#A3AAB7] text-sm">
                       No attendance records match the current filters.
                     </td>
                   </tr>
@@ -593,6 +728,10 @@ export default function AdminAttendanceClient({
                   paginatedEmp.map((rec) => {
                     const hrs = calculateHoursWorked(rec.check_in, rec.check_out);
                     const hasOpenCheckout = !rec.check_out || rec.check_out === '-';
+                    const otEval = evaluateRowOt(rec);
+                    const displayOtMins = otEval
+                      ? otEval.payableMinutes || otEval.suggestedRoundedMinutes
+                      : 0;
                     return (
                       <tr
                         key={rec.attendance_id}
@@ -625,6 +764,34 @@ export default function AdminAttendanceClient({
                         </td>
                         <td className="px-4 py-4 whitespace-nowrap text-xs font-mono text-storm-800 dark:text-[#F4F5F7]">
                           {hrs.formatted}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          {otEval ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setInspectOt({ record: rec, evalResult: otEval })}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-storm-200 dark:border-white/15 text-xs font-mono font-semibold hover:bg-storm-100 dark:hover:bg-white/[0.06] transition cursor-pointer"
+                                title="Inspect overtime calculation breakdown"
+                              >
+                                <Eye className="w-3 h-3 text-[#C2410C] dark:text-[#FF773D]" />
+                                <span>{formatMinutesAsHHMM(displayOtMins)}</span>
+                              </button>
+                              {otEval.flags.length > 0 && (
+                                <AlertTriangle
+                                  className="w-3.5 h-3.5 text-amber-500"
+                                  aria-label={otEval.flags.join(', ')}
+                                />
+                              )}
+                              {otEval.reviewStatus !== 'NONE' && (
+                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-storm-100 dark:bg-white/[0.06] text-storm-700 dark:text-[#C5CBD6]">
+                                  {otEval.reviewStatus.replace(/_/g, ' ')}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-storm-500">—</span>
+                          )}
                         </td>
                         <td className="px-4 py-4 whitespace-nowrap">
                           <StatusBadge
@@ -788,6 +955,8 @@ export default function AdminAttendanceClient({
           </button>
         </div>
       </div>
+        </>
+      )}
 
       {/* Modal: Add Custom Attendance */}
       {isAddOpen && (
@@ -1062,6 +1231,139 @@ export default function AdminAttendanceClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Inspect Overtime Breakdown */}
+      {inspectOt && (
+        <div
+          className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
+              <div>
+                <h2 className="font-bold text-storm-900 dark:text-[#F4F5F7] text-base">
+                  Overtime Breakdown: {inspectOt.record.name}
+                </h2>
+                <p className="text-xs text-storm-600 dark:text-[#A3AAB7] font-mono mt-0.5">
+                  {inspectOt.evalResult.workDate} • {inspectOt.evalResult.dayType} •{' '}
+                  {inspectOt.evalResult.policyName || 'Default Rule'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectOt(null)}
+                className="p-1.5 rounded-lg text-storm-500 hover:text-storm-900 dark:text-[#A3AAB7] dark:hover:text-white"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-storm-100/70 dark:bg-white/[0.04] border border-storm-200 dark:border-white/[0.08]">
+                <span className="text-storm-600 dark:text-[#A3AAB7] block">Punches</span>
+                <span className="font-mono font-bold text-storm-900 dark:text-[#F4F5F7] mt-0.5 block">
+                  {inspectOt.evalResult.checkIn} → {inspectOt.evalResult.checkOut || '-'}
+                  {inspectOt.evalResult.isOvernight ? ' (Overnight)' : ''}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-storm-100/70 dark:bg-white/[0.04] border border-storm-200 dark:border-white/[0.08]">
+                <span className="text-storm-600 dark:text-[#A3AAB7] block">Assigned Shift Window</span>
+                <span className="font-mono font-bold text-storm-900 dark:text-[#F4F5F7] mt-0.5 block">
+                  {inspectOt.evalResult.shiftWindowLabel}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-storm-100/70 dark:bg-white/[0.04] border border-storm-200 dark:border-white/[0.08]">
+                <span className="text-storm-600 dark:text-[#A3AAB7] block">Gross / Unpaid Break</span>
+                <span className="font-mono font-bold text-storm-900 dark:text-[#F4F5F7] mt-0.5 block">
+                  {formatMinutesAsHHMM(inspectOt.evalResult.grossWorkedMinutes)} /{' '}
+                  {inspectOt.evalResult.unpaidBreakMinutes}m
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-storm-100/70 dark:bg-white/[0.04] border border-storm-200 dark:border-white/[0.08]">
+                <span className="text-storm-600 dark:text-[#A3AAB7] block">Net Worked Duration</span>
+                <span className="font-mono font-bold text-storm-900 dark:text-[#F4F5F7] mt-0.5 block">
+                  {formatMinutesAsHHMM(inspectOt.evalResult.netWorkedMinutes)} (
+                  {inspectOt.evalResult.netWorkedMinutes}m)
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-storm-200 dark:border-white/[0.08] p-3.5 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-storm-600 dark:text-[#A3AAB7]">Suggested OT (Raw / Rounded)</span>
+                <span className="font-mono font-bold">
+                  {formatMinutesAsHHMM(inspectOt.evalResult.suggestedRawMinutes)} /{' '}
+                  {formatMinutesAsHHMM(inspectOt.evalResult.suggestedRoundedMinutes)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-storm-600 dark:text-[#A3AAB7]">Requested / Approved</span>
+                <span className="font-mono font-bold">
+                  {formatMinutesAsHHMM(inspectOt.evalResult.requestedMinutes)} /{' '}
+                  {formatMinutesAsHHMM(inspectOt.evalResult.approvedMinutes)}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-storm-200 dark:border-white/[0.06] pt-2">
+                <span className="font-bold text-storm-900 dark:text-[#F4F5F7]">
+                  Payable OT &amp; Amount
+                </span>
+                <span className="font-mono font-bold text-[#C2410C] dark:text-[#FF773D]">
+                  {formatMinutesAsHHMM(inspectOt.evalResult.payableMinutes)} @{' '}
+                  {inspectOt.evalResult.appliedHourlyRateInr !== null
+                    ? `₹${inspectOt.evalResult.appliedHourlyRateInr}/hr = ₹${inspectOt.evalResult.payableAmountInr.toFixed(2)}`
+                    : 'Rate Unconfigured'}
+                </span>
+              </div>
+              <div className="text-[11px] text-storm-600 dark:text-[#A3AAB7] pt-1">
+                <strong>Rule:</strong> {inspectOt.evalResult.ruleApplied}
+                <br />
+                <strong>Attribution:</strong> {inspectOt.evalResult.attributionRule}
+              </div>
+              {inspectOt.evalResult.dayTypePrecedenceNote && (
+                <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                  {inspectOt.evalResult.dayTypePrecedenceNote}
+                </div>
+              )}
+              {inspectOt.evalResult.flags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {inspectOt.evalResult.flags.map((f) => (
+                    <span
+                      key={f}
+                      className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold uppercase"
+                    >
+                      {f.replace(/_/g, ' ')}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              {pendingOtCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspectOt(null);
+                    setViewMode('OT_REVIEW');
+                  }}
+                  className="btn-secondary text-xs"
+                >
+                  Open OT Review Queue
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setInspectOt(null)}
+                className="btn-primary text-xs"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

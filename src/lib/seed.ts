@@ -70,7 +70,7 @@ export async function getSeedData(): Promise<{
 
   const employees: Employee[] = [
     {
-      employee_id: 'EMP-001',
+      employee_id: 'CI25-001',
       name: 'Sofi Ahmad',
       phone: '+91 9876543210',
       designation: 'Site Engineer',
@@ -80,7 +80,7 @@ export async function getSeedData(): Promise<{
       created_at: new Date().toISOString(),
     },
     {
-      employee_id: 'EMP-002',
+      employee_id: 'CI25-002',
       name: 'Salman Farooq',
       phone: '+91 9876543211',
       designation: 'Safety Officer',
@@ -90,7 +90,7 @@ export async function getSeedData(): Promise<{
       created_at: new Date().toISOString(),
     },
     {
-      employee_id: 'EMP-003',
+      employee_id: 'CI25-003',
       name: 'Sohail Akhtar',
       phone: '+91 9876543212',
       designation: 'Modular Interior Lead',
@@ -100,7 +100,7 @@ export async function getSeedData(): Promise<{
       created_at: new Date().toISOString(),
     },
     {
-      employee_id: 'EMP-004',
+      employee_id: 'CI25-004',
       name: 'Sohail Malik',
       phone: '+91 9876543213',
       designation: 'Foreman',
@@ -110,7 +110,7 @@ export async function getSeedData(): Promise<{
       created_at: new Date().toISOString(),
     },
     {
-      employee_id: 'EMP-005',
+      employee_id: 'CI25-005',
       name: 'Sofi Tariq',
       phone: '+91 9876543214',
       designation: 'Modular Technician',
@@ -124,7 +124,7 @@ export async function getSeedData(): Promise<{
   const attendance: AttendanceRecord[] = [
     {
       attendance_id: 'ATT-DEMO-1',
-      employee_id: 'EMP-001',
+      employee_id: 'CI25-001',
       name: 'Sofi Ahmad',
       date: today,
       check_in: '09:05:12',
@@ -136,7 +136,7 @@ export async function getSeedData(): Promise<{
     },
     {
       attendance_id: 'ATT-DEMO-2',
-      employee_id: 'EMP-002',
+      employee_id: 'CI25-002',
       name: 'Salman Farooq',
       date: today,
       check_in: '08:58:30',
@@ -148,7 +148,7 @@ export async function getSeedData(): Promise<{
     },
     {
       attendance_id: 'ATT-DEMO-3',
-      employee_id: 'EMP-003',
+      employee_id: 'CI25-003',
       name: 'Sohail Akhtar',
       date: today,
       check_in: '09:12:05',

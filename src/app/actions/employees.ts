@@ -35,9 +35,25 @@ export async function createEmployeeAction(formData: FormData) {
 
     await assertCanAccessLocation(session, locationId);
 
+    const existingEmployees = await getAllEmployees();
     const location = await getLocationById(locationId);
     const locationName = location ? location.location_name : 'Site';
-    const employeeId = `EMP-${Date.now().toString().slice(-4)}-${Math.floor(Math.random() * 90 + 10)}`;
+
+    // Sequential CI25-001 employee ID format
+    let maxSeq = 0;
+    for (const emp of existingEmployees) {
+      const m = /^CI25-(\d+)$/i.exec(emp.employee_id.trim());
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxSeq) maxSeq = n;
+      }
+    }
+    const nextNum = Math.max(maxSeq + 1, existingEmployees.length + 1);
+    const requestedId = (formData.get('employee_id') as string)?.trim().toUpperCase();
+    let employeeId = requestedId || `CI25-${String(nextNum).padStart(3, '0')}`;
+    if (existingEmployees.some((e) => e.employee_id.toUpperCase() === employeeId)) {
+      employeeId = `CI25-${String(nextNum).padStart(3, '0')}`;
+    }
 
     const newEmployee: Employee = {
       employee_id: employeeId,

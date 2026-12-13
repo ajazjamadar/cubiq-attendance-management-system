@@ -29,6 +29,7 @@ export default function SupervisorEmployeesClient({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
 
+  const [employeeIdInput, setEmployeeIdInput] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [designation, setDesignation] = useState('');
@@ -53,6 +54,9 @@ export default function SupervisorEmployeesClient({
     setError(null);
 
     const formData = new FormData();
+    if (employeeIdInput.trim()) {
+      formData.append('employee_id', employeeIdInput.trim().toUpperCase());
+    }
     formData.append('name', name);
     formData.append('phone', phone);
     formData.append('designation', designation);
@@ -66,6 +70,7 @@ export default function SupervisorEmployeesClient({
       setEmployees([res.employee!, ...employees]);
       setSuccessMsg(`Employee ${name} added successfully! (ID: ${res.employee!.employee_id})`);
       setTimeout(() => setSuccessMsg(null), 4000);
+      setEmployeeIdInput('');
       setName('');
       setPhone('');
       setDesignation('');
@@ -250,12 +255,25 @@ export default function SupervisorEmployeesClient({
 
               <div>
                 <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
+                  Employee ID (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. CI25-001 (auto-generated if blank)"
+                  value={employeeIdInput}
+                  onChange={(e) => setEmployeeIdInput(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 text-sm font-mono uppercase bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
                   Full Name *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Sofi Ahmad"
+                  placeholder="e.g. Md Afnan"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"

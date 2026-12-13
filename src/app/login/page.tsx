@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import InstallAppButton from '@/components/InstallAppButton';
+import BrandMark from '@/components/BrandMark';
 
 const overviewPoints = [
   {
@@ -94,13 +95,7 @@ export default function LoginPage() {
             href="/"
             className="flex items-center gap-3 rounded-xl py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D]"
           >
-            <img
-              src="/logo.png"
-              alt="CUBIQ Logo"
-              width={36}
-              height={36}
-              className="h-9 w-9 object-contain rounded-xl border border-storm-200 dark:border-white/10 bg-white p-0.5 shrink-0"
-            />
+            <BrandMark variant="auto" size={36} className="h-9 w-9" />
             <span className="font-extrabold text-base tracking-tight text-storm-900 dark:text-[#F4F5F7]">
               CUBIQ OPS
             </span>

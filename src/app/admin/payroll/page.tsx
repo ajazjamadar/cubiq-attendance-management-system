@@ -1,14 +1,34 @@
 import React from 'react';
-import { getAllEmployees, getAttendanceRecords, getAllLocations } from '@/lib/db';
+import {
+  getAllEmployees,
+  getAttendanceRecords,
+  getAllLocations,
+  getOvertimePolicies,
+  getHolidays,
+  getOvertimeRequests,
+  getPayrollRuns,
+} from '@/lib/db';
 import PayrollManagerClient from './PayrollManagerClient';
 
 export const revalidate = 0;
 
 export default async function AdminPayrollPage() {
-  const [employees, attendanceRecords, siteLocations] = await Promise.all([
+  const [
+    employees,
+    attendanceRecords,
+    siteLocations,
+    overtimePolicies,
+    holidays,
+    overtimeRequests,
+    payrollRuns,
+  ] = await Promise.all([
     getAllEmployees(),
     getAttendanceRecords(),
     getAllLocations(),
+    getOvertimePolicies(),
+    getHolidays(),
+    getOvertimeRequests(),
+    getPayrollRuns(),
   ]);
 
   return (
@@ -16,6 +36,10 @@ export default async function AdminPayrollPage() {
       employees={employees}
       attendanceRecords={attendanceRecords}
       siteLocations={siteLocations}
+      initialPolicies={overtimePolicies}
+      initialHolidays={holidays}
+      initialOvertimeRequests={overtimeRequests}
+      initialPayrollRuns={payrollRuns}
     />
   );
 }

@@ -25,6 +25,7 @@ import { AuthSession } from '@/types';
 import ThemeToggle from '@/components/ThemeToggle';
 import InstallAppButton from '@/components/InstallAppButton';
 import OnboardingModal from '@/components/OnboardingModal';
+import BrandMark from '@/components/BrandMark';
 
 interface AppShellProps {
   session: AuthSession;
@@ -91,11 +92,7 @@ export default function AppShell({ session, children }: AppShellProps) {
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-2.5 rounded-xl py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D]"
         >
-          <img
-            src="/logo.png"
-            alt="CUBIQ Logo"
-            className="h-8 w-8 object-contain rounded-lg border border-storm-200 dark:border-white/10 bg-white p-0.5 shrink-0"
-          />
+          <BrandMark variant="auto" size={32} className="h-8 w-8" />
           <div className="flex flex-col">
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-sm tracking-tight text-storm-900 dark:text-[#F4F5F7]">
@@ -249,13 +246,9 @@ export default function AppShell({ session, children }: AppShellProps) {
 
             <Link
               href={isAdmin ? '/admin' : '/supervisor'}
-              className="flex lg:hidden items-center gap-1.5 shrink-0"
+              className="flex lg:hidden items-center gap-2 shrink-0"
             >
-              <img
-                src="/logo.png"
-                alt="CUBIQ Logo"
-                className="h-8 w-8 object-contain rounded-lg border border-storm-200 dark:border-white/10 bg-white p-0.5 shrink-0"
-              />
+              <BrandMark variant="auto" size={30} className="h-7 w-7" />
               <span className="font-extrabold text-sm text-storm-900 dark:text-[#F4F5F7] whitespace-nowrap">
                 CUBIQ OPS
               </span>

@@ -1,13 +1,23 @@
+import { evaluateIntervalMinutes, parseTimeToSeconds } from './overtime-engine';
+
 /**
  * Calculates hours worked between checkIn and checkOut timestamps (format HH:mm or HH:mm:ss).
+ * Uses strict interval validation; flags reversed timestamps unless explicit isOvernight is set.
  */
 export function calculateHoursWorked(
   checkIn: string,
-  checkOut?: string
+  checkOut?: string,
+  options?: {
+    workDate?: string;
+    checkOutDate?: string;
+    isOvernight?: boolean;
+    unpaidBreakMinutes?: number;
+  }
 ): {
   hoursDecimal: number;
   formatted: string;
   isComplete: boolean;
+  isReversed?: boolean;
 } {
   if (!checkIn || !checkOut || checkOut === '-' || checkOut.trim() === '') {
     return {
@@ -17,39 +27,47 @@ export function calculateHoursWorked(
     };
   }
 
-  try {
-    const parseTime = (timeStr: string) => {
-      const parts = timeStr.trim().split(':').map((p) => parseInt(p, 10) || 0);
-      const h = parts[0] || 0;
-      const m = parts[1] || 0;
-      const s = parts[2] || 0;
-      return h * 3600 + m * 60 + s;
-    };
-
-    const inSec = parseTime(checkIn);
-    const outSec = parseTime(checkOut);
-
-    let diffSec = outSec - inSec;
-    if (diffSec < 0) {
-      diffSec += 24 * 3600;
-    }
-
-    const totalHours = diffSec / 3600;
-    const h = Math.floor(totalHours);
-    const m = Math.round((totalHours - h) * 60);
-
-    return {
-      hoursDecimal: parseFloat(totalHours.toFixed(2)),
-      formatted: `${h}h ${m}m`,
-      isComplete: true,
-    };
-  } catch {
+  const inSec = parseTimeToSeconds(checkIn);
+  const outSec = parseTimeToSeconds(checkOut);
+  if (inSec === null || outSec === null) {
     return {
       hoursDecimal: 0,
       formatted: '-',
       isComplete: false,
     };
   }
+
+  const interval = evaluateIntervalMinutes({
+    workDate: options?.workDate || '2026-01-01',
+    checkIn,
+    checkOut,
+    checkOutDate: options?.checkOutDate,
+    isOvernight: options?.isOvernight,
+  });
+
+  if (interval.flags.includes('REVERSED_TIMESTAMPS')) {
+    return {
+      hoursDecimal: 0,
+      formatted: 'Invalid',
+      isComplete: false,
+      isReversed: true,
+    };
+  }
+
+  const breakMins = options?.unpaidBreakMinutes ?? 0;
+  const netMinutes = Math.max(
+    0,
+    interval.grossMinutes - (breakMins > 0 && interval.grossMinutes > breakMins ? breakMins : 0)
+  );
+  const totalHours = netMinutes / 60;
+  const h = Math.floor(netMinutes / 60);
+  const m = netMinutes % 60;
+
+  return {
+    hoursDecimal: parseFloat(totalHours.toFixed(2)),
+    formatted: `${h}h ${m}m`,
+    isComplete: true,
+  };
 }
 
 /**
@@ -79,13 +97,12 @@ export function evaluatePunctuality(
   graceMinutes: number = 15
 ): 'ON_TIME' | 'LATE' {
   try {
-    const [inH, inM] = checkInTime.split(':').map((v) => parseInt(v, 10) || 0);
-    const [shH, shM] = shiftStart.split(':').map((v) => parseInt(v, 10) || 0);
+    const inSec = parseTimeToSeconds(checkInTime);
+    const shiftSec = parseTimeToSeconds(shiftStart);
+    if (inSec === null || shiftSec === null) return 'ON_TIME';
 
-    const checkInMinutes = inH * 60 + inM;
-    const allowedMinutes = shH * 60 + shM + graceMinutes;
-
-    return checkInMinutes > allowedMinutes ? 'LATE' : 'ON_TIME';
+    const allowedSec = shiftSec + graceMinutes * 60;
+    return inSec > allowedSec ? 'LATE' : 'ON_TIME';
   } catch {
     return 'ON_TIME';
   }
