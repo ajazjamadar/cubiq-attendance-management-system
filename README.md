@@ -226,6 +226,7 @@ Returns system status, active database driver, latency, and resource metrics.
 
 1. Connect the [Neon Marketplace integration](https://vercel.com/marketplace/neon/neon) to the Vercel project. Select the existing database if you want to retain its data. Vercel supplies the PostgreSQL connection string, and the app selects PostgreSQL automatically on Vercel.
 2. Set `JWT_SECRET` and the privileged credentials from the table above in the Vercel environment. An explicit `NEXT_PUBLIC_APP_URL` is useful if you share links through a custom domain.
+   To use a different PostgreSQL database while keeping the integration attached, set `CUBIQ_DATABASE_URL` as a server-side secret in the target environment. It takes priority over `DATABASE_URL`. Removing the override and redeploying restores the integration connection. Switching databases does not copy or synchronize records.
 3. Deploy and sign in through each privileged portal. The first database request runs migrations and provisions the initial accounts. Existing accounts are matched by the reserved initial ID or, when that ID is absent, by an unambiguous role match.
 4. Remove the initial passwords from the deployment environment after verifying both accounts. The database keeps the password hashes. To rotate credentials through the environment later, supply the new values and set a new `BOOTSTRAP_CREDENTIALS_REVISION`.
 

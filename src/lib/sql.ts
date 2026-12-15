@@ -29,6 +29,7 @@ let initialization: Promise<void> | undefined;
 
 export function getDatabaseUrl(): string | null {
   return (
+    process.env.CUBIQ_DATABASE_URL?.trim() ||
     process.env.DATABASE_URL?.trim() ||
     process.env.POSTGRES_URL?.trim() ||
     process.env.POSTGRES_PRISMA_URL?.trim() ||
@@ -48,11 +49,18 @@ function getPool(): Pool {
     if (!connectionString) {
       throw new Error('PostgreSQL connection is missing. Connect Neon to the Vercel project or set DATABASE_URL locally.');
     }
-    const config = parseIntoClientConfig(connectionString);
+    const url = new URL(connectionString);
+    const channelBinding = url.searchParams.get('channel_binding');
+    if (url.searchParams.get('sslmode') === 'require') {
+      // Preserve certificate and hostname validation across pg driver versions.
+      url.searchParams.set('sslmode', 'verify-full');
+    }
+    const config = parseIntoClientConfig(url.toString());
     const onVercel = process.env.VERCEL === '1';
     const localhost = ['localhost', '127.0.0.1', '::1'].includes(config.host || '');
     pool = new Pool({
       ...config,
+      enableChannelBinding: channelBinding === 'require' || channelBinding === 'prefer',
       ssl: config.ssl ?? (localhost ? false : { rejectUnauthorized: true }),
       password: onVercel && !config.password ? () => getIntegrationToken('neon') : config.password,
       max: 10,
