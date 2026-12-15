@@ -1,11 +1,15 @@
 'use server';
 
+import { randomBytes, randomUUID } from 'crypto';
+import { identityMatches, isValidNewPassword } from '@/lib/credential-bootstrap';
+
 import {
   createUser,
   getAllUsers,
   updateUserStatus,
   deleteUser,
-  getAllLocations,
+  getLocationById,
+  getUserById,
   assignSupervisorToLocation,
 } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
@@ -34,25 +38,24 @@ export async function createSupervisorAction(formData: FormData) {
     }
 
     if (!username) {
-      const cleanName = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-      username = `${cleanName || 'sup'}${Math.floor(100 + Math.random() * 900)}`;
+      const cleanName = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40);
+      username = `${cleanName || 'sup'}${randomBytes(4).toString('hex')}`;
     }
 
-    if (!password) {
-      const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-      let generated = 'sup-';
-      for (let i = 0; i < 6; i++) {
-        generated += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      password = generated;
+    password ||= randomBytes(18).toString('base64url');
+    if (!isValidNewPassword(password)) {
+      return { success: false, error: 'Use at least 12 characters and no more than 72 UTF-8 bytes.' };
+    }
+    if (locationId && (await getLocationById(locationId))?.status !== 'ACTIVE') {
+      return { success: false, error: 'Choose an active work site.' };
     }
 
     const existingUsers = await getAllUsers();
-    if (existingUsers.some((u) => u.username.toLowerCase() === username)) {
+    if (existingUsers.some((u) => identityMatches(u, username))) {
       return { success: false, error: `Username "${username}" already exists. Please pick another.` };
     }
 
-    const userId = `USR-SUP-${Date.now().toString().slice(-4)}`;
+    const userId = `USR-SUP-${randomUUID()}`;
     const passwordHash = await hashPassword(password);
 
     const newUser: User = {
@@ -72,6 +75,7 @@ export async function createSupervisorAction(formData: FormData) {
     }
 
     revalidatePath('/admin/supervisors');
+    revalidatePath('/admin/accounts');
     revalidatePath('/admin/locations');
     revalidatePath('/admin/attendance');
 
@@ -90,12 +94,15 @@ export async function createSupervisorAction(formData: FormData) {
   }
 }
 
-export async function toggleUserStatusAction(userId: string, currentStatus: UserStatus) {
+export async function toggleUserStatusAction(userId: string) {
   try {
     await requireAdminSession();
-    const newStatus: UserStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    const target = await getUserById(userId);
+    if (target?.role !== 'SUPERVISOR') return { success: false, error: 'Supervisor record not found.' };
+    const newStatus: UserStatus = target.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     await updateUserStatus(userId, newStatus);
     revalidatePath('/admin/supervisors');
+    revalidatePath('/admin/accounts');
     return { success: true, status: newStatus };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to update user status.';
@@ -115,12 +122,11 @@ export async function deleteSupervisorAction(userId: string) {
     if (!target) {
       return { success: false, error: 'Supervisor record not found.' };
     }
-    if (target.role === 'ADMIN') {
-      return { success: false, error: 'Administrator accounts cannot be deleted from supervisor list.' };
-    }
+    if (target.role !== 'SUPERVISOR') return { success: false, error: 'Supervisor record not found.' };
 
     await deleteUser(userId);
     revalidatePath('/admin/supervisors');
+    revalidatePath('/admin/accounts');
     revalidatePath('/admin/locations');
     revalidatePath('/admin');
     return { success: true };
@@ -128,21 +134,4 @@ export async function deleteSupervisorAction(userId: string) {
     const msg = err instanceof Error ? err.message : 'Failed to delete supervisor.';
     return { success: false, error: msg };
   }
-}
-
-export async function getSupervisorsAction() {
-  await requireAdminSession();
-  const users = await getAllUsers();
-  const locations = await getAllLocations();
-
-  const supervisors = users.filter((u) => u.role === 'SUPERVISOR');
-
-  return supervisors.map((s) => {
-    const assignedLoc = locations.find((l) => l.supervisor_id === s.user_id);
-    return {
-      ...s,
-      assigned_location_id: assignedLoc?.location_id,
-      assigned_location_name: assignedLoc?.location_name,
-    };
-  });
 }

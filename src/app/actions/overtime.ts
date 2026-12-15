@@ -28,6 +28,7 @@ import {
   evaluateIntervalMinutes,
 } from '@/lib/overtime-engine';
 import { calculateEmployeePayroll, getDefaultMonthlyPay } from '@/lib/payroll';
+import { isAdminOrHigher } from '@/lib/roles';
 import {
   FinalizedPayrollRun,
   HolidayRecord,
@@ -175,7 +176,7 @@ export async function submitOvertimeRequestAction(params: {
       location_id: loc.location_id,
       location_name: loc.location_name,
       work_date: params.workDate,
-      source: params.source || (session.role === 'ADMIN' ? 'ADMIN_SHEET' : 'SUPERVISOR_MANUAL'),
+      source: params.source || (isAdminOrHigher(session.role) ? 'ADMIN_SHEET' : 'SUPERVISOR_MANUAL'),
       interval_start: startNorm,
       interval_end: endNorm,
       is_overnight: params.isOvernight,
@@ -302,7 +303,7 @@ export async function reviewOvertimeRequestAction(params: {
         timestamp: nowIso,
         actor_id: session.user_id,
         actor_name: session.name,
-        actor_role: 'ADMIN',
+        actor_role: session.role,
         action: params.decision,
         after_status: nextStatus,
         after_minutes: finalApproved,
@@ -373,7 +374,7 @@ export async function reviewOvertimeRequestAction(params: {
       timestamp: nowIso,
       actor_id: session.user_id,
       actor_name: session.name,
-      actor_role: 'ADMIN',
+      actor_role: session.role,
       action: params.decision,
       before_status: existing.status,
       after_status: nextStatus,

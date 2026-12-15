@@ -14,13 +14,17 @@ import {
   OvertimeRequest,
   FinalizedPayrollRun,
   FieldReport,
+  EmailLogRecord,
 } from '@/types';
 import {
   isSqlConfigured,
   sqlFindUserByUsername,
+  sqlGetUserById,
+  sqlRotateUserCredentials,
   sqlGetAllUsers,
   sqlCreateUser,
   sqlUpdateUserStatus,
+  sqlUpdateUser,
   sqlDeleteUser,
   sqlGetAllLocations,
   sqlGetLocationById,
@@ -66,6 +70,8 @@ import {
   sqlUpdatePayrollRunWithVersion,
   sqlGetFieldReports,
   sqlUpsertFieldReport,
+  sqlRecordEmailLog,
+  sqlGetEmailLogs,
 } from './sql';
 import {
   isGoogleSheetsConfigured,
@@ -75,12 +81,15 @@ import {
   updateTabRow,
   deleteTabRow,
   initializeSpreadsheetTabs,
+  writeSheetRowsTogether,
 } from './sheets';
 import {
   fileFindUserByUsername,
+  fileRotateUserCredentials,
   fileGetAllUsers,
   fileCreateUser,
   fileUpdateUserStatus,
+  fileUpdateUser,
   fileDeleteUser,
   fileGetAllLocations,
   fileGetLocationById,
@@ -126,19 +135,23 @@ import {
   fileUpdatePayrollRunWithVersion,
   fileGetFieldReports,
   fileUpsertFieldReport,
+  fileRecordEmailLog,
+  fileGetEmailLogs,
 } from './file-store';
-import { getSeedData } from './seed';
+import { identityMatches, planCredentialBootstrap } from './credential-bootstrap';
+import { canManageCredentials } from './roles';
 
 export type StorageDriverType = 'postgres_sql' | 'google_sheets' | 'local_file';
 
 export function getStorageMode(): StorageDriverType {
+  if (process.env.VERCEL === '1') return 'postgres_sql';
   const driver = (process.env.STORAGE_DRIVER || '').toLowerCase();
   if (driver === 'sheets' || driver === 'google_sheets') return 'google_sheets';
   if (driver === 'sql' || driver === 'postgres') return 'postgres_sql';
   if (driver === 'file' || driver === 'local') return 'local_file';
 
-  if (isGoogleSheetsConfigured()) return 'google_sheets';
   if (isSqlConfigured()) return 'postgres_sql';
+  if (isGoogleSheetsConfigured()) return 'google_sheets';
   return 'local_file';
 }
 
@@ -146,70 +159,94 @@ export function getStorageMode(): StorageDriverType {
 // USER REPOSITORY
 // ==========================================
 
+function mapSheetUser(row: string[]): User {
+  return {
+    user_id: row[0] || '',
+    name: row[1] || '',
+    role: (row[2] as User['role']) || 'SUPERVISOR',
+    username: row[3] || '',
+    password_hash: row[4] || '',
+    status: (row[5] as UserStatus) || 'ACTIVE',
+    employee_id: row[6] || undefined,
+    email: row[7] || undefined,
+    email_alerts: row[8] !== 'false',
+  };
+}
+
+function sheetUserValues(user: User): string[] {
+  return [
+    user.user_id, user.name, user.role, user.username, user.password_hash,
+    user.status, user.employee_id || '', user.email || '', String(user.email_alerts !== false),
+  ];
+}
+
+let sheetUserInitialization: Promise<void> | undefined;
+let sheetAuthQueue: Promise<unknown> = Promise.resolve();
+
+function withSheetAuthWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = sheetAuthQueue.then(operation);
+  sheetAuthQueue = result.catch(() => {});
+  return result;
+}
+
+async function initializeSheetUsers() {
+  if (!(await initializeSpreadsheetTabs())) throw new Error('Could not initialize Google Sheets storage.');
+  const [rows, migrations] = await Promise.all([readTabRows(TABS.USERS), readTabRows(TABS.MIGRATIONS)]);
+  const changes = await planCredentialBootstrap(rows.map(mapSheetUser), migrations.map((row) => row[0]));
+  if (changes.length) {
+    await writeSheetRowsTogether(changes.flatMap(({ user, migration }) => {
+      const index = rows.findIndex((row) => row[0] === user.user_id);
+      return [
+        { tab: TABS.USERS, row: sheetUserValues(user), index: index < 0 ? undefined : index },
+        { tab: TABS.MIGRATIONS, row: [migration] },
+      ];
+    }));
+  }
+}
+
 export async function findUserByUsername(username: string): Promise<User | null> {
   const mode = getStorageMode();
-  if (mode === 'postgres_sql') {
-    return await sqlFindUserByUsername(username);
-  }
+  if (mode === 'postgres_sql') return sqlFindUserByUsername(username);
   if (mode === 'google_sheets') {
+    const users = await getAllUsers();
     const normalized = username.trim().toLowerCase();
-    await initializeSpreadsheetTabs();
-    const rows = await readTabRows(TABS.USERS);
-    for (const r of rows) {
-      const uName = (r[3] || '').trim().toLowerCase();
-      if (uName === normalized) {
-        return {
-          user_id: r[0] || '',
-          name: r[1] || '',
-          role: (r[2] as User['role']) || 'SUPERVISOR',
-          username: r[3] || '',
-          password_hash: r[4] || '',
-          status: (r[5] as UserStatus) || 'ACTIVE',
-          employee_id: r[6] || undefined,
-        };
-      }
-    }
-    if (rows.length === 0) {
-      const seed = await getSeedData();
-      for (const u of seed.users) {
-        await createUser(u);
-      }
-      return findUserByUsername(username);
-    }
-    return null;
+    return users.find((user) => user.username.trim().toLowerCase() === normalized) || null;
   }
-  return await fileFindUserByUsername(username);
+  return fileFindUserByUsername(username);
 }
 
 export async function getAllUsers(): Promise<User[]> {
   const mode = getStorageMode();
-  if (mode === 'postgres_sql') {
-    return await sqlGetAllUsers();
-  }
+  if (mode === 'postgres_sql') return sqlGetAllUsers();
   if (mode === 'google_sheets') {
-    await initializeSpreadsheetTabs();
-    const rows = await readTabRows(TABS.USERS);
-    if (rows.length === 0) {
-      const seed = await getSeedData();
-      for (const u of seed.users) {
-        await createUser(u);
-      }
-      return seed.users;
-    }
-    return rows.map((r) => ({
-      user_id: r[0] || '',
-      name: r[1] || '',
-      role: (r[2] as User['role']) || 'SUPERVISOR',
-      username: r[3] || '',
-      password_hash: r[4] || '',
-      status: (r[5] as UserStatus) || 'ACTIVE',
-      employee_id: r[6] || undefined,
-    }));
+    sheetUserInitialization ??= initializeSheetUsers().catch((error) => {
+      sheetUserInitialization = undefined;
+      throw error;
+    });
+    await sheetUserInitialization;
+    return (await readTabRows(TABS.USERS)).filter((row) => row[0]).map(mapSheetUser);
   }
-  return await fileGetAllUsers();
+  return fileGetAllUsers();
+}
+
+export async function rotateUserCredentials(actorId: string, target: User, username: string, passwordHash: string): Promise<boolean> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') return sqlRotateUserCredentials(actorId, target, username, passwordHash);
+  if (mode === 'local_file') return fileRotateUserCredentials(actorId, target, username, passwordHash);
+  return withSheetAuthWrite(async () => {
+    const users = await getAllUsers();
+    const actor = users.find((user) => user.user_id === actorId);
+    const account = users.find((user) => user.user_id === target.user_id);
+    if (!actor || actor.status !== 'ACTIVE' || !account || !canManageCredentials(actor.role, account.role) ||
+        account.role !== target.role || account.username !== target.username || account.password_hash !== target.password_hash ||
+        users.some((user) => user.user_id !== target.user_id && identityMatches(user, username))) return false;
+    await updateUser({ user_id: target.user_id, username, password_hash: passwordHash });
+    return true;
+  });
 }
 
 export async function getUserById(userId: string): Promise<User | null> {
+  if (getStorageMode() === 'postgres_sql') return sqlGetUserById(userId);
   const users = await getAllUsers();
   return users.find((user) => user.user_id === userId) || null;
 }
@@ -230,6 +267,8 @@ export async function createUser(user: User): Promise<void> {
       user.password_hash,
       user.status,
       user.employee_id || '',
+      user.email || '',
+      user.email_alerts === false ? 'false' : 'true',
     ]);
     return;
   }
@@ -256,6 +295,43 @@ export async function updateUserStatus(userId: string, status: UserStatus): Prom
     return;
   }
   await fileUpdateUserStatus(userId, status);
+}
+
+export async function updateUser(
+  updates: Partial<User> & { user_id: string }
+): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') {
+    await sqlUpdateUser(updates);
+    return;
+  }
+  if (mode === 'google_sheets') {
+    const rows = await readTabRows(TABS.USERS);
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i][0] === updates.user_id) {
+        const rowNumber = i + 2;
+        const cur = rows[i];
+        await updateTabRow(TABS.USERS, rowNumber, [
+          updates.user_id,
+          updates.name ?? cur[1] ?? '',
+          updates.role ?? cur[2] ?? 'SUPERVISOR',
+          updates.username ?? cur[3] ?? '',
+          updates.password_hash ?? cur[4] ?? '',
+          updates.status ?? cur[5] ?? 'ACTIVE',
+          updates.employee_id !== undefined ? updates.employee_id : cur[6] || '',
+          updates.email !== undefined ? updates.email : cur[7] || '',
+          updates.email_alerts !== undefined
+            ? updates.email_alerts
+              ? 'true'
+              : 'false'
+            : cur[8] || 'true',
+        ]);
+        return;
+      }
+    }
+    return;
+  }
+  await fileUpdateUser(updates);
 }
 
 export async function deleteUser(userId: string): Promise<void> {
@@ -299,13 +375,6 @@ export async function getAllLocations(): Promise<SiteLocation[]> {
     const userMap = new Map(users.map((u) => [u.user_id, u.name]));
     await initializeSpreadsheetTabs();
     const rows = await readTabRows(TABS.LOCATIONS);
-    if (rows.length === 0) {
-      const seed = await getSeedData();
-      for (const loc of seed.locations) {
-        await createLocation(loc);
-      }
-      return seed.locations;
-    }
     return rows.map((r) => ({
       location_id: r[0] || '',
       location_name: r[1] || '',
@@ -455,13 +524,6 @@ export async function getAllEmployees(): Promise<Employee[]> {
     const locMap = new Map(locations.map((l) => [l.location_id, l.location_name]));
     await initializeSpreadsheetTabs();
     const rows = await readTabRows(TABS.EMPLOYEES);
-    if (rows.length === 0) {
-      const seed = await getSeedData();
-      for (const emp of seed.employees) {
-        await createEmployee(emp);
-      }
-      return seed.employees;
-    }
     return rows.map((r) => ({
       employee_id: r[0] || '',
       name: r[1] || '',
@@ -1082,4 +1144,23 @@ export async function updatePayrollRunWithVersion(
     return await sqlUpdatePayrollRunWithVersion(updated, expectedVersion);
   }
   return await fileUpdatePayrollRunWithVersion(updated, expectedVersion);
+}
+
+// ==========================================
+// EMAIL LOGS
+// ==========================================
+
+export async function recordEmailLog(entry: EmailLogRecord): Promise<void> {
+  if (getStorageMode() === 'postgres_sql') {
+    await sqlRecordEmailLog(entry);
+    return;
+  }
+  await fileRecordEmailLog(entry);
+}
+
+export async function getEmailLogs(): Promise<EmailLogRecord[]> {
+  if (getStorageMode() === 'postgres_sql') {
+    return await sqlGetEmailLogs();
+  }
+  return await fileGetEmailLogs();
 }

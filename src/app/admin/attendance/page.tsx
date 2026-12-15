@@ -1,3 +1,4 @@
+import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import {
   getAllEmployees,
@@ -24,6 +25,7 @@ interface PageProps {
 }
 
 export default async function AdminAttendancePage({ searchParams }: PageProps) {
+  await requireWorkspacePage('admin');
   const [
     employees,
     users,

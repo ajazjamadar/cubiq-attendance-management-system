@@ -16,6 +16,7 @@ import {
 import { validateLocationInput } from '@/lib/validation';
 import { captureError } from '@/lib/telemetry';
 import { revalidatePath } from 'next/cache';
+import { isAdminOrHigher } from '@/lib/roles';
 
 export async function createLocationAction(formData: FormData) {
   try {
@@ -179,7 +180,7 @@ export async function assignSupervisorAction(locationId: string, supervisorId: s
 export async function getLocationsAction() {
   const session = await requireAuthSession();
   const locations = await getAllLocations();
-  if (session.role === 'ADMIN') return locations;
+  if (isAdminOrHigher(session.role)) return locations;
   const allowedIds = await getAuthorizedLocationIds(session);
   return locations.filter((location) => allowedIds !== 'ALL' && allowedIds.includes(location.location_id));
 }

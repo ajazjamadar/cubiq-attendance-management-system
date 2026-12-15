@@ -23,13 +23,15 @@ import {
   Trash2,
 } from 'lucide-react';
 
+type Supervisor = Pick<User, 'user_id' | 'name' | 'username' | 'role' | 'status'>;
+
 interface Props {
-  initialSupervisors: User[];
+  initialSupervisors: Supervisor[];
   locations: SiteLocation[];
 }
 
 export default function SupervisorsManagerClient({ initialSupervisors, locations }: Props) {
-  const [supervisors, setSupervisors] = useState<User[]>(initialSupervisors);
+  const [supervisors, setSupervisors] = useState<Supervisor[]>(initialSupervisors);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Form inputs
@@ -56,16 +58,12 @@ export default function SupervisorsManagerClient({ initialSupervisors, locations
       setError('Please type supervisor name first.');
       return;
     }
-    const clean = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const clean = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40) || 'sup';
     const rand = Math.floor(100 + Math.random() * 900);
     setUsername(`${clean}${rand}`);
 
-    const chars = 'abcdefghjkmnpqrstuvwxyz23456789!@#$';
-    let pass = 'sup-';
-    for (let i = 0; i < 6; i++) {
-      pass += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    setPassword(pass);
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    setPassword(Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join(''));
     setError(null);
   };
 
@@ -86,12 +84,11 @@ export default function SupervisorsManagerClient({ initialSupervisors, locations
       setLoading(false);
     } else {
       const assignedLoc = locations.find((l) => l.location_id === locationId);
-      const newUser: User = {
+      const newUser: Supervisor = {
         user_id: res.user!.user_id,
         name: res.user!.name,
         role: 'SUPERVISOR',
         username: res.user!.username,
-        password_hash: '***',
         status: 'ACTIVE',
       };
 
@@ -114,7 +111,7 @@ export default function SupervisorsManagerClient({ initialSupervisors, locations
   };
 
   const handleToggleStatus = async (userId: string, currentStatus: UserStatus) => {
-    const res = await toggleUserStatusAction(userId, currentStatus);
+    const res = await toggleUserStatusAction(userId);
     if (res.success) {
       setSupervisors(
         supervisors.map((s) => (s.user_id === userId ? { ...s, status: res.status! } : s))

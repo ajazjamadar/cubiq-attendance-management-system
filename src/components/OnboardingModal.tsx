@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { AuthSession } from '@/types';
 import BrandMark from '@/components/BrandMark';
+import { isAdminOrHigher } from '@/lib/roles';
 import {
   Compass,
   MapPin,
@@ -19,9 +20,10 @@ import {
 
 interface Props {
   session: AuthSession;
+  openRequest?: number;
 }
 
-export default function OnboardingModal({ session }: Props) {
+export default function OnboardingModal({ session, openRequest = 0 }: Props) {
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const storageKey = `cubiq_onboarding_seen_${session.user_id}`;
@@ -38,6 +40,10 @@ export default function OnboardingModal({ session }: Props) {
     }
   }, [storageKey]);
 
+  useEffect(() => {
+    if (openRequest > 0) setIsOpen(true);
+  }, [openRequest]);
+
   const handleComplete = () => {
     try {
       localStorage.setItem(storageKey, 'true');
@@ -49,7 +55,7 @@ export default function OnboardingModal({ session }: Props) {
 
   if (!mounted) return null;
 
-  const isAdmin = session.role === 'ADMIN';
+  const isAdmin = isAdminOrHigher(session.role);
 
   const adminSteps = [
     {

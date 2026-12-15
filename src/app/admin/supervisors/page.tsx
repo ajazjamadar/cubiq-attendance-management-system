@@ -1,3 +1,4 @@
+import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import { getAllUsers, getAllLocations } from '@/lib/db';
 import SupervisorsManagerClient from './SupervisorsManagerClient';
@@ -5,9 +6,11 @@ import SupervisorsManagerClient from './SupervisorsManagerClient';
 export const revalidate = 0;
 
 export default async function AdminSupervisorsPage() {
+  await requireWorkspacePage('admin');
   const [users, locations] = await Promise.all([getAllUsers(), getAllLocations()]);
 
-  const supervisors = users.filter((u) => u.role === 'SUPERVISOR');
+  const supervisors = users.filter((user) => user.role === 'SUPERVISOR')
+    .map(({ user_id, name, username, role, status }) => ({ user_id, name, username, role, status }));
 
   return (
     <div className="space-y-6">

@@ -46,7 +46,7 @@ export default function KpiCard({
       </div>
 
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-storm-900 dark:text-[#F4F5F7]">
+        <span className="workspace-kpi-value text-3xl sm:text-4xl font-extrabold tracking-tight text-storm-900 dark:text-[#F4F5F7]">
           {value}
         </span>
         {action && <div className="shrink-0">{action}</div>}

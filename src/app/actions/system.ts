@@ -1,6 +1,6 @@
 'use server';
 
-import { requireAdminSession } from '@/lib/rls';
+import { requireAdminSession, requireAdministratorSession } from '@/lib/rls';
 import { generateBackendApiKey, revokeBackendApiKey } from '@/lib/api-keys';
 import { clearErrorLogs, restoreDatabaseBackup } from '@/lib/db';
 import { DatabaseBackup } from '@/types';
@@ -54,7 +54,7 @@ export async function clearErrorLogsAction() {
 
 export async function restoreBackupAction(rawJson: string) {
   try {
-    await requireAdminSession();
+    await requireAdministratorSession();
     const parsed = JSON.parse(rawJson) as DatabaseBackup;
     if (!parsed || !parsed.data || !Array.isArray(parsed.data.users)) {
       return { success: false, error: 'Invalid backup format: missing users data.' };

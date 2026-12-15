@@ -11,6 +11,7 @@ import { checkRateLimit, getRequestClientIp } from '@/lib/rate-limit';
 import { normalizeTimeToSeconds, validateAttendanceTimingInput } from '@/lib/validation';
 import { evaluatePunctuality } from '@/lib/attendance-utils';
 import { AttendanceRecord } from '@/types';
+import { isAdminOrHigher } from '@/lib/roles';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ async function isAuthorized(request: Request): Promise<boolean> {
   const hasApiKey = await verifyIncomingApiKey(request);
   if (hasApiKey) return true;
   const session = await getSession();
-  return Boolean(session && session.role === 'ADMIN');
+  return Boolean(session && isAdminOrHigher(session.role));
 }
 
 export async function GET(request: Request) {

@@ -1,12 +1,12 @@
 import { CalendarCheck, MapPin, UserRound } from 'lucide-react';
-import { requireEmployeeSession } from '@/lib/rls';
+import { requireWorkspacePage } from '@/lib/rls';
 import { getAllEmployees, getAttendanceRecords } from '@/lib/db';
 import { redirect } from 'next/navigation';
 
 export const revalidate = 0;
 
 export default async function EmployeePortalPage() {
-  const session = await requireEmployeeSession();
+  const session = await requireWorkspacePage('employee');
   const [employees, attendance] = await Promise.all([
     getAllEmployees(),
     getAttendanceRecords(),

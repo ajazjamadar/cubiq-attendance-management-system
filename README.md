@@ -149,7 +149,7 @@ sequenceDiagram
 ## 🚀 Quick Start Guide
 
 ### Prerequisites
-- **Node.js**: v18.18.0 or higher
+- **Node.js**: v22 or higher
 - **npm** or **yarn** / **pnpm**
 
 ### 1. Clone the Repository
@@ -163,44 +163,31 @@ cd "cubiq-attendance-management-system"
 npm install
 ```
 
-### 3. Configure Environment Variables
-Create a `.env.local` file in the project root:
-```env
-# Application Secrets
-JWT_SECRET="replace-with-a-unique-random-secret-at-least-32-characters"
+### 3. Configure the application
 
-# Initial accounts (required only when seeding a new database)
-INITIAL_ADMIN_USERNAME="admin@cubiq.com"
-INITIAL_ADMIN_PASSWORD="replace-with-a-unique-password-at-least-12-characters"
-INITIAL_SUPERVISOR_USERNAME="supervisor"
-INITIAL_SUPERVISOR_PASSWORD="replace-with-a-unique-password-at-least-12-characters"
+Copy `.env.example` to `.env.local`. Set `JWT_SECRET` and the initial credentials for both privileged roles.
 
-# Database (Optional - defaults to local atomic JSON if omitted)
-# POSTGRES_URL="postgres://user:password@ep-xyz.neon.tech/cubiq_db?sslmode=require"
+| Account | Environment variables | Sign-in page |
+| --- | --- | --- |
+| Admin | `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | `/admin-login` |
+| Master Administrator | `MASTER_ADMIN_USERNAME`, `MASTER_ADMIN_PASSWORD` | `/administrator-login` |
+| Employees and supervisors | Provisioned by an Admin or Master Administrator | `/login` |
 
-# Google Sheets Driver (Optional)
-# GOOGLE_SHEETS_SPREADSHEET_ID="your_spreadsheet_id"
-# GOOGLE_SERVICE_ACCOUNT_EMAIL="your-service-account@iam.gserviceaccount.com"
-# GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."
-```
+Keep credentials in the hosting platform's environment settings or a git-ignored local environment file. Optional administrator email addresses are used for notifications.
 
-### 4. Launch the Development Server
-```bash
-npm run dev
-```
-Open **[http://localhost:3000](http://localhost:3000)** in your browser.
+Set `STORAGE_DRIVER=local` for a single-instance development server. The default file is `data/cubic_database.json`. Point `CUBIQ_DATA_DIR` at an empty writable directory to start fresh. For optional sample data in a fresh local or PostgreSQL database, set `SEED_DEMO_DATA=true` and an initial supervisor password.
 
-### 5. Production Build
-```bash
-npm run build
-npm start
-```
+### 4. Start the application
 
----
+Run `npm run dev` and open [localhost:3000](http://localhost:3000). For a production build, run `npm run build` followed by `npm start`.
 
-## Portal Access
+## Portal access
 
-Employee accounts are provisioned by an administrator from the employee directory. Share the generated temporary password securely; it is displayed only once. There are no shared default login credentials.
+Employees and supervisors sign in with the login ID and password issued by an Admin or Master Administrator. Admins can issue employee credentials from the employee directory and create supervisor accounts from the supervisors page. Users contact their administrator for assistance with lost credentials.
+
+Open **Account credentials** in the sidebar to change a login ID and issue a new password. Admins manage employee and supervisor credentials. Master Administrators can manage credentials for all roles. A reset ends existing sessions and leaves the underlying employee ID, attendance records, and payroll history tied to the same account.
+
+The Master Administrator workspace is at `/administrator`. Existing links to `/adminstrator` redirect to the new address. Master Administrators can also open the Admin workspace and manage backups.
 
 ---
 
@@ -235,15 +222,14 @@ Returns system status, active database driver, latency, and resource metrics.
 
 ---
 
-## 🚢 1-Click Deployment to Vercel
+## Production deployment
 
-1. Push your repository to GitHub.
-2. In [Vercel Dashboard](https://vercel.com), click **Add New > Project** and import the repository.
-3. In the project dashboard under **Storage**, attach a **Postgres** (or Neon) database.
-4. Add a unique `JWT_SECRET` (at least 32 characters), `INITIAL_ADMIN_USERNAME`, and `INITIAL_ADMIN_PASSWORD` under **Settings > Environment Variables**. For an empty database, also set `INITIAL_SUPERVISOR_PASSWORD` before the first database initialization.
-5. Click **Deploy**. Tables are auto-migrated and seeded on first run.
+1. Connect the [Neon Marketplace integration](https://vercel.com/marketplace/neon/neon) to the Vercel project. Select the existing database if you want to retain its data. Vercel supplies the PostgreSQL connection string, and the app selects PostgreSQL automatically on Vercel.
+2. Set `JWT_SECRET` and the privileged credentials from the table above in the Vercel environment. An explicit `NEXT_PUBLIC_APP_URL` is useful if you share links through a custom domain.
+3. Deploy and sign in through each privileged portal. The first database request runs migrations and provisions the initial accounts. Existing accounts are matched by the reserved initial ID or, when that ID is absent, by an unambiguous role match.
+4. Remove the initial passwords from the deployment environment after verifying both accounts. The database keeps the password hashes. To rotate credentials through the environment later, supply the new values and set a new `BOOTSTRAP_CREDENTIALS_REVISION`.
 
-For an existing SQL database, setting `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` applies those credentials once to its single admin account on the first application request after deployment. The password is stored as a bcrypt hash, and a database migration marker prevents later deploys from resetting changed credentials. After verifying the admin login, remove `INITIAL_ADMIN_PASSWORD` from Vercel's environment variables.
+The app uses the standard `DATABASE_URL` from the Neon integration and supports Vercel-issued connection tokens. Email configuration is optional for notifications and sending credentials from the Master Administrator console. Google Sheets remains available outside Vercel with a persistent `CUBIQ_DATA_DIR` for local state. Backups containing account data require a Master Administrator session or an API key issued by an active Master Administrator.
 
 ---
 

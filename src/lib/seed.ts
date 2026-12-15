@@ -17,45 +17,24 @@ export async function getSeedData(): Promise<{
   attendance: AttendanceRecord[];
   supervisorAttendance: SupervisorAttendanceRecord[];
 }> {
-  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
-  const supervisorPassword = process.env.INITIAL_SUPERVISOR_PASSWORD;
-  const adminUsername = (process.env.INITIAL_ADMIN_USERNAME || 'admin@cubiq.com').trim();
-  const supervisorUsername = (process.env.INITIAL_SUPERVISOR_USERNAME || 'supervisor').trim();
-  if (
-    !adminUsername ||
-    !supervisorUsername ||
-    adminUsername.length > 128 ||
-    supervisorUsername.length > 128 ||
-    adminUsername.toLowerCase() === supervisorUsername.toLowerCase()
-  ) {
-    throw new Error('Initial admin and supervisor usernames must be distinct and no longer than 128 characters.');
+  if (process.env.SEED_DEMO_DATA !== 'true') {
+    return { users: [], locations: [], employees: [], attendance: [], supervisorAttendance: [] };
   }
-  if (!adminPassword || adminPassword.length < 12) {
-    throw new Error('INITIAL_ADMIN_PASSWORD must be set to at least 12 characters before initializing the database.');
-  }
-  if (!supervisorPassword || supervisorPassword.length < 12) {
-    throw new Error('INITIAL_SUPERVISOR_PASSWORD must be set to at least 12 characters before initializing the database.');
-  }
-  const adminPasswordHash = await bcrypt.hash(adminPassword, SALT);
-  const supervisorPasswordHash = await bcrypt.hash(supervisorPassword, SALT);
 
+  const password = process.env.INITIAL_SUPERVISOR_PASSWORD;
+  const username = (process.env.INITIAL_SUPERVISOR_USERNAME || 'supervisor').trim();
+  if (!password || password.length < 12 || Buffer.byteLength(password) > 72 || !username || username.length > 128) {
+    throw new Error('Demo data requires a supervisor username and a password of 12?72 bytes.');
+  }
+
+  const supervisorPasswordHash = await bcrypt.hash(password, SALT);
   const today = new Date().toISOString().split('T')[0];
-
   const users: User[] = [
-    {
-      user_id: 'USR-ADMIN-1',
-      name: 'Md Afnan',
-      role: 'ADMIN',
-      username: adminUsername,
-      password_hash: adminPasswordHash,
-      status: 'ACTIVE',
-      created_at: new Date().toISOString(),
-    },
     {
       user_id: 'USR-SUP-1',
       name: 'Salman (Site Supervisor)',
       role: 'SUPERVISOR',
-      username: supervisorUsername,
+      username,
       password_hash: supervisorPasswordHash,
       status: 'ACTIVE',
       created_at: new Date().toISOString(),

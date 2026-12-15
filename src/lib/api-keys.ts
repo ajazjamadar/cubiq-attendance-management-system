@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { ApiKeyRecord } from '@/types';
-import { getApiKeys, createApiKeyRecord, revokeApiKeyRecord, touchApiKeyUsage } from './db';
+import { getApiKeys, createApiKeyRecord, getUserById, revokeApiKeyRecord, touchApiKeyUsage } from './db';
 
 export function hashApiKey(rawKey: string): string {
   return crypto.createHash('sha256').update(rawKey.trim()).digest('hex');
@@ -42,7 +42,7 @@ export async function revokeBackendApiKey(keyId: string): Promise<void> {
  * Verifies an incoming `x-api-key` or `Authorization: Bearer <key>` against
  * stored SHA-256 hashed backend keys or `BACKEND_API_KEY` env var.
  */
-export async function verifyIncomingApiKey(request: Request): Promise<boolean> {
+export async function verifyIncomingApiKey(request: Request, masterOnly = false): Promise<boolean> {
   const headerKey = request.headers.get('x-api-key');
   const authHeader = request.headers.get('authorization');
   const bearerKey =
@@ -64,6 +64,10 @@ export async function verifyIncomingApiKey(request: Request): Promise<boolean> {
   const matched = stored.find((k) => k.status === 'ACTIVE' && k.key_hash === candidateHash);
 
   if (matched) {
+    if (masterOnly) {
+      const creator = await getUserById(matched.created_by);
+      if (creator?.role !== 'ADMINISTRATOR' || creator.status !== 'ACTIVE') return false;
+    }
     touchApiKeyUsage(matched.key_id).catch(() => {});
     return true;
   }

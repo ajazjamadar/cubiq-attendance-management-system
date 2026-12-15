@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { logoutAction } from '@/app/actions/auth';
 import { AuthSession } from '@/types';
+import { getRoleHome, isAdministrator as checkAdministrator, isAdminOrHigher } from '@/lib/roles';
 import ThemeToggle from '@/components/ThemeToggle';
 import InstallAppButton from '@/components/InstallAppButton';
 import BrandMark from '@/components/BrandMark';
@@ -25,11 +26,15 @@ interface NavbarProps {
 
 export default function Navbar({ session }: NavbarProps) {
   const pathname = usePathname();
-  const isAdmin = session.role === 'ADMIN';
+  const isMasterAdmin = checkAdministrator(session.role);
+  const isAdmin = isAdminOrHigher(session.role);
   const isEmployee = session.role === 'EMPLOYEE';
-  const homeHref = isAdmin ? '/admin' : isEmployee ? '/employee' : '/supervisor';
+  const homeHref = getRoleHome(session.role);
 
   const adminLinks = [
+    ...(isMasterAdmin
+      ? [{ href: '/administrator', label: 'Master Control', icon: ShieldCheck }]
+      : []),
     { href: '/admin', label: 'Dashboard', icon: Boxes },
     { href: '/admin/locations', label: 'Locations', icon: MapPin },
     { href: '/admin/supervisors', label: 'Supervisors', icon: ShieldCheck },

@@ -1,4 +1,4 @@
-import { google } from 'googleapis';
+import { auth, sheets as createSheetsClient } from 'googleapis/build/src/apis/sheets';
 import {
   User,
   SiteLocation,
@@ -15,11 +15,13 @@ export const TABS = {
   ATTENDANCE: 'Attendance',
   SUPERVISOR_ATTENDANCE: 'Supervisor Attendance',
   FIELD_REPORTS: 'Field Reports',
+  MIGRATIONS: 'App Migrations',
 };
 
 // Standard column headers for each tab
 export const TAB_HEADERS = {
-  [TABS.USERS]: ['User ID', 'Name', 'Role', 'Username', 'Password Hash', 'Status'],
+  [TABS.USERS]: ['User ID', 'Name', 'Role', 'Username', 'Password Hash', 'Status', 'Employee ID', 'Email', 'Email Alerts'],
+  [TABS.MIGRATIONS]: ['Migration'],
   [TABS.LOCATIONS]: [
     'Location ID',
     'Location Name',
@@ -80,13 +82,13 @@ export function getGoogleSheetsClient() {
   privateKey = privateKey.replace(/\\n/g, '\n');
 
   try {
-    const auth = new google.auth.JWT({
+    const credentials = new auth.JWT({
       email,
       key: privateKey,
       scopes: ['https://www.googleapis.com/auth/spreadsheets'],
     });
 
-    const sheets = google.sheets({ version: 'v4', auth });
+    const sheets = createSheetsClient({ version: 'v4', auth: credentials });
     return { sheets, sheetId };
   } catch (err) {
     console.error('Failed to initialize Google Sheets client:', err);
@@ -140,13 +142,23 @@ export async function initializeSpreadsheetTabs(): Promise<boolean> {
           valueInputOption: 'USER_ENTERED',
           requestBody: { values: [headers] },
         });
-      } else if (tab === TABS.USERS && !currentHeaders.includes('Employee ID')) {
-        await sheets.spreadsheets.values.update({
-          spreadsheetId: sheetId,
-          range: `${tab}!G1`,
-          valueInputOption: 'USER_ENTERED',
-          requestBody: { values: [['Employee ID']] },
-        });
+      } else if (tab === TABS.USERS) {
+        if (!currentHeaders.includes('Employee ID')) {
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: sheetId,
+            range: `${tab}!G1`,
+            valueInputOption: 'USER_ENTERED',
+            requestBody: { values: [['Employee ID']] },
+          });
+        }
+        if (!currentHeaders.includes('Email')) {
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: sheetId,
+            range: `${tab}!H1:I1`,
+            valueInputOption: 'USER_ENTERED',
+            requestBody: { values: [['Email', 'Email Alerts']] },
+          });
+        }
       }
     }
 
@@ -170,7 +182,23 @@ export async function readTabRows(tabName: string): Promise<string[][]> {
     range: `${tabName}!A2:Z`,
   });
 
-  return (resp.data.values as string[][]) || [];
+  return (resp.data.values || []).map((row) => row.map((value: unknown) => String(value ?? '')));
+}
+
+export async function writeSheetRowsTogether(changes: { tab: string; row: string[]; index?: number }[]): Promise<void> {
+  const client = getGoogleSheetsClient();
+  if (!client) throw new Error('Google Sheets client not configured');
+  const { sheets, sheetId } = client;
+  const metadata = await sheets.spreadsheets.get({ spreadsheetId: sheetId, fields: 'sheets.properties' });
+  const requests = changes.map(({ tab, row, index }) => {
+    const id = metadata.data.sheets?.find((item) => item.properties?.title === tab)?.properties?.sheetId;
+    if (id == null) throw new Error(`Spreadsheet tab "${tab}" is missing.`);
+    const rows = [{ values: row.map((value) => ({ userEnteredValue: { stringValue: value } })) }];
+    return index === undefined
+      ? { appendCells: { sheetId: id, rows, fields: 'userEnteredValue' } }
+      : { updateCells: { start: { sheetId: id, rowIndex: index + 1, columnIndex: 0 }, rows, fields: 'userEnteredValue' } };
+  });
+  await sheets.spreadsheets.batchUpdate({ spreadsheetId: sheetId, requestBody: { requests } });
 }
 
 /**
@@ -184,7 +212,7 @@ export async function appendTabRow(tabName: string, rowValues: any[]): Promise<v
   await sheets.spreadsheets.values.append({
     spreadsheetId: sheetId,
     range: `${tabName}!A1`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: {
       values: [rowValues],
     },
@@ -206,7 +234,7 @@ export async function updateTabRow(
   await sheets.spreadsheets.values.update({
     spreadsheetId: sheetId,
     range: `${tabName}!A${rowNumber}`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: 'RAW',
     requestBody: {
       values: [rowValues],
     },

@@ -32,6 +32,10 @@ export function isValidUsername(username: string): boolean {
   return /^[a-zA-Z0-9._@-]{3,64}$/.test(username.trim());
 }
 
+export function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && email.trim().length <= 160;
+}
+
 export function validateLocationInput(input: {
   locationName: string;
   address: string;

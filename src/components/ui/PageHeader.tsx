@@ -17,9 +17,9 @@ export default function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
-      className={`pb-4 sm:pb-6 border-b border-storm-200 dark:border-white/[0.08] flex flex-wrap items-start justify-between gap-4 ${className}`.trim()}
+      className={`workspace-page-header pb-4 sm:pb-6 border-b border-storm-200 dark:border-white/[0.08] flex flex-wrap items-start justify-between gap-4 ${className}`.trim()}
     >
-      <div className="min-w-[260px] flex-1 space-y-1">
+      <div className="min-w-0 flex-1 basis-64 space-y-1">
         {eyebrow && (
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#B83609] dark:text-[#FF773D]">
             {eyebrow}

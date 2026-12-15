@@ -1,14 +1,12 @@
 import React from 'react';
-import { getSession } from '@/lib/auth';
+import { requireWorkspacePage } from '@/lib/rls';
 import { getAllLocations, getEmployeesByLocation, getAllEmployees } from '@/lib/db';
 import SupervisorEmployeesClient from './SupervisorEmployeesClient';
-import { redirect } from 'next/navigation';
 
 export const revalidate = 0;
 
 export default async function SupervisorEmployeesPage() {
-  const session = await getSession();
-  if (!session) redirect('/login');
+  const session = await requireWorkspacePage('supervisor');
   const allLocations = await getAllLocations();
 
   const assignedLocation =

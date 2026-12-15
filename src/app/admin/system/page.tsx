@@ -1,3 +1,4 @@
+import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import { getStorageMode, getAnalyticsEvents, getErrorLogs } from '@/lib/db';
 import { listSafeApiKeys } from '@/lib/api-keys';
@@ -6,6 +7,7 @@ import SystemConsoleClient from './SystemConsoleClient';
 export const revalidate = 0;
 
 export default async function AdminSystemPage() {
+  const session = await requireWorkspacePage('admin');
   const [storageMode, apiKeys, analyticsEvents, errorLogs] = await Promise.all([
     Promise.resolve(getStorageMode()),
     listSafeApiKeys(),
@@ -25,6 +27,7 @@ export default async function AdminSystemPage() {
       </div>
 
       <SystemConsoleClient
+        canManageBackups={session.role === 'ADMINISTRATOR'}
         storageMode={storageMode}
         initialApiKeys={apiKeys}
         analyticsEvents={analyticsEvents}

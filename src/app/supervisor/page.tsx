@@ -1,5 +1,5 @@
 import React from 'react';
-import { getSession } from '@/lib/auth';
+import { requireWorkspacePage } from '@/lib/rls';
 import {
   getAllLocations,
   getAttendanceRecords,
@@ -11,17 +11,16 @@ import {
 import SupervisorAttendanceClient from './SupervisorAttendanceClient';
 import FieldReportCard from '@/components/FieldReportCard';
 import { getDateInTimeZone } from '@/lib/date-utils';
-import { redirect } from 'next/navigation';
+import { isAdminOrHigher } from '@/lib/roles';
 
 export const revalidate = 0;
 
 export default async function SupervisorPage() {
-  const session = await getSession();
-  if (!session) redirect('/login');
+  const session = await requireWorkspacePage('supervisor');
   const today = new Date().toISOString().split('T')[0];
 
   const allLocations = await getAllLocations();
-  const isAdmin = session.role === 'ADMIN';
+  const isAdmin = isAdminOrHigher(session.role);
   const accessibleLocations = isAdmin
     ? allLocations
     : allLocations.filter((location) => location.supervisor_id === session.user_id);

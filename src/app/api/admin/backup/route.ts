@@ -17,10 +17,8 @@ export async function GET(request: Request) {
   }
 
   const session = await getSession();
-  const hasApiKey = await verifyIncomingApiKey(request);
-
-  if ((!session || session.role !== 'ADMIN') && !hasApiKey) {
-    return NextResponse.json({ error: 'Unauthorized: Admin session or valid API key required.' }, { status: 401 });
+  if (session?.role !== 'ADMINISTRATOR' && !(await verifyIncomingApiKey(request, true))) {
+    return NextResponse.json({ error: 'Master Administrator access is required.' }, { status: session ? 403 : 401 });
   }
 
   const backup = await exportDatabaseBackup(session ? session.username : 'api-key');
@@ -31,6 +29,7 @@ export async function GET(request: Request) {
     headers: {
       'Content-Type': 'application/json',
       'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'no-store',
       'X-RateLimit-Remaining': rl.remaining.toString(),
     },
   });

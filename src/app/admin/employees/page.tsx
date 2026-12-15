@@ -1,3 +1,4 @@
+import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import { getAllEmployees, getAllLocations, getAllUsers } from '@/lib/db';
 import AdminEmployeesClient from './AdminEmployeesClient';
@@ -5,6 +6,7 @@ import AdminEmployeesClient from './AdminEmployeesClient';
 export const revalidate = 0;
 
 export default async function AdminEmployeesPage() {
+  await requireWorkspacePage('admin');
   const [employees, locations, users] = await Promise.all([
     getAllEmployees(),
     getAllLocations(),

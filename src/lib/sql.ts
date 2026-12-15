@@ -1,5 +1,7 @@
 import { Pool, PoolClient } from 'pg';
-import bcrypt from 'bcryptjs';
+import { parseIntoClientConfig } from 'pg-connection-string';
+import { attachDatabasePool } from '@vercel/functions';
+import { getIntegrationToken } from '@vercel/integrations';
 import {
   User,
   SiteLocation,
@@ -15,18 +17,23 @@ import {
   OvertimeRequest,
   FinalizedPayrollRun,
   FieldReport,
+  EmailLogRecord,
 } from '@/types';
 import { getSeedData } from './seed';
 import { DEFAULT_BASELINE_POLICY } from './overtime-engine';
+import { planCredentialBootstrap } from './credential-bootstrap';
+import { canManageCredentials } from './roles';
 
 let pool: Pool | null = null;
-let initialized = false;
+let initialization: Promise<void> | undefined;
 
 export function getDatabaseUrl(): string | null {
   return (
-    process.env.POSTGRES_URL ||
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_PRISMA_URL ||
+    process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    process.env.POSTGRES_PRISMA_URL?.trim() ||
+    process.env.DATABASE_URL_UNPOOLED?.trim() ||
+    process.env.POSTGRES_URL_NON_POOLING?.trim() ||
     null
   );
 }
@@ -39,75 +46,21 @@ function getPool(): Pool {
   if (!pool) {
     const connectionString = getDatabaseUrl();
     if (!connectionString) {
-      throw new Error('Database connection URL (POSTGRES_URL or DATABASE_URL) is not configured.');
+      throw new Error('PostgreSQL connection is missing. Connect Neon to the Vercel project or set DATABASE_URL locally.');
     }
+    const config = parseIntoClientConfig(connectionString);
+    const onVercel = process.env.VERCEL === '1';
+    const localhost = ['localhost', '127.0.0.1', '::1'].includes(config.host || '');
     pool = new Pool({
-      connectionString,
-      ssl: connectionString.includes('localhost') ? false : { rejectUnauthorized: false },
+      ...config,
+      ssl: config.ssl ?? (localhost ? false : { rejectUnauthorized: true }),
+      password: onVercel && !config.password ? () => getIntegrationToken('neon') : config.password,
       max: 10,
+      idleTimeoutMillis: 5_000,
     });
+    if (onVercel) attachDatabasePool(pool);
   }
   return pool;
-}
-
-async function applyInitialAdminCredentials(): Promise<void> {
-  const password = process.env.INITIAL_ADMIN_PASSWORD;
-  if (!password) return;
-
-  const username = (process.env.INITIAL_ADMIN_USERNAME || 'admin@cubiq.com').trim();
-  if (!username || username.length > 128 || password.length < 12) {
-    throw new Error('Initial admin credentials are invalid; use a username up to 128 characters and a password of at least 12 characters.');
-  }
-
-  const client = await getPool().connect();
-  try {
-    await client.query('BEGIN');
-    const migration = await client.query(
-      `INSERT INTO app_migrations (migration_key)
-       VALUES ($1)
-       ON CONFLICT (migration_key) DO NOTHING
-       RETURNING migration_key`,
-      ['bootstrap-admin-credentials-v1']
-    );
-    if (migration.rows.length === 0) {
-      await client.query('COMMIT');
-      return;
-    }
-
-    const admins = await client.query(
-      `SELECT user_id FROM users WHERE role = 'ADMIN' FOR UPDATE`
-    );
-    if (admins.rows.length !== 1) {
-      throw new Error(
-        `Admin credential bootstrap requires exactly one existing admin account; found ${admins.rows.length}.`
-      );
-    }
-
-    const userId = String(admins.rows[0].user_id);
-    const usernameConflict = await client.query(
-      `SELECT user_id FROM users WHERE LOWER(username) = LOWER($1) AND user_id <> $2 LIMIT 1`,
-      [username, userId]
-    );
-    if (usernameConflict.rows.length > 0) {
-      throw new Error('Initial admin username is already assigned to another account.');
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
-    await client.query(
-      `UPDATE users SET username = $1, password_hash = $2 WHERE user_id = $3`,
-      [username, passwordHash, userId]
-    );
-    await client.query('COMMIT');
-  } catch (error: unknown) {
-    try {
-      await client.query('ROLLBACK');
-    } catch (rollbackError: unknown) {
-      console.error('Failed to roll back initial admin credential bootstrap:', rollbackError);
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
 }
 
 /**
@@ -138,9 +91,30 @@ export async function withSqlRlsContext<T>(
 }
 
 export async function initializeSqlTables(): Promise<void> {
-  if (initialized || !isSqlConfigured()) return;
+  if (!isSqlConfigured()) return;
+  initialization ??= runSqlInitialization().catch((error) => {
+    initialization = undefined;
+    throw error;
+  });
+  await initialization;
+}
 
-  const client = getPool();
+async function runSqlInitialization(): Promise<void> {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(813220410)');
+    await migrateSqlTables(client);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function migrateSqlTables(client: PoolClient) {
 
   await client.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -148,6 +122,8 @@ export async function initializeSqlTables(): Promise<void> {
       name VARCHAR(255) NOT NULL,
       role VARCHAR(32) NOT NULL,
       username VARCHAR(128) UNIQUE NOT NULL,
+      email VARCHAR(160),
+      email_alerts BOOLEAN NOT NULL DEFAULT TRUE,
       password_hash TEXT NOT NULL,
       status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
       employee_id VARCHAR(64),
@@ -155,6 +131,20 @@ export async function initializeSqlTables(): Promise<void> {
     );
   `);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(64);`);
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(160);`);
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_alerts BOOLEAN NOT NULL DEFAULT TRUE;`);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS email_logs (
+      email_id VARCHAR(64) PRIMARY KEY,
+      to_email VARCHAR(160) NOT NULL,
+      subject VARCHAR(255) NOT NULL,
+      event_type VARCHAR(32) NOT NULL,
+      status VARCHAR(32) NOT NULL,
+      provider_id VARCHAR(128),
+      error TEXT,
+      created_at VARCHAR(64) NOT NULL
+    );
+  `);
   await client.query(`
     CREATE TABLE IF NOT EXISTS app_migrations (
       migration_key VARCHAR(128) PRIMARY KEY,
@@ -333,7 +323,7 @@ export async function initializeSqlTables(): Promise<void> {
       IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'rls_locations_access' AND tablename = 'locations') THEN
         CREATE POLICY rls_locations_access ON locations
           USING (
-            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN')
+            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN', 'ADMINISTRATOR')
             OR location_id = current_setting('app.current_location_id', true)
             OR supervisor_id = current_setting('app.current_user_id', true)
           );
@@ -341,7 +331,7 @@ export async function initializeSqlTables(): Promise<void> {
       IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'rls_employees_access' AND tablename = 'employees') THEN
         CREATE POLICY rls_employees_access ON employees
           USING (
-            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN')
+            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN', 'ADMINISTRATOR')
             OR location_id = current_setting('app.current_location_id', true)
           );
       END IF;
@@ -352,13 +342,44 @@ export async function initializeSqlTables(): Promise<void> {
       IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'rls_sup_attendance_access' AND tablename = 'supervisor_attendance') THEN
         CREATE POLICY rls_sup_attendance_access ON supervisor_attendance
           USING (
-            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN')
+            COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN', 'ADMINISTRATOR')
             OR supervisor_id = current_setting('app.current_user_id', true)
           );
       END IF;
     END
     $$;
   `);
+
+  const rlsMig = await client.query(
+    `INSERT INTO app_migrations (migration_key)
+     VALUES ($1)
+     ON CONFLICT (migration_key) DO NOTHING
+     RETURNING migration_key`,
+    ['rls-administrator-role-v1']
+  );
+  if (rlsMig.rows.length > 0) {
+    await client.query(`
+      DROP POLICY IF EXISTS rls_locations_access ON locations;
+      CREATE POLICY rls_locations_access ON locations
+        USING (
+          COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN', 'ADMINISTRATOR')
+          OR location_id = current_setting('app.current_location_id', true)
+          OR supervisor_id = current_setting('app.current_user_id', true)
+        );
+      DROP POLICY IF EXISTS rls_employees_access ON employees;
+      CREATE POLICY rls_employees_access ON employees
+        USING (
+          COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN', 'ADMINISTRATOR')
+          OR location_id = current_setting('app.current_location_id', true)
+        );
+      DROP POLICY IF EXISTS rls_sup_attendance_access ON supervisor_attendance;
+      CREATE POLICY rls_sup_attendance_access ON supervisor_attendance
+        USING (
+          COALESCE(current_setting('app.current_role', true), '') IN ('', 'SYSTEM', 'ADMIN', 'ADMINISTRATOR')
+          OR supervisor_id = current_setting('app.current_user_id', true)
+        );
+    `);
+  }
 
   // Seed initial data if empty
   const userCheck = await client.query('SELECT COUNT(*) as count FROM users');
@@ -440,8 +461,25 @@ export async function initializeSqlTables(): Promise<void> {
     }
   }
 
-  await applyInitialAdminCredentials();
-  initialized = true;
+  const applied = await client.query<{ migration_key: string }>('SELECT migration_key FROM app_migrations');
+  const currentUsers = await client.query<User>('SELECT * FROM users');
+  const changes = await planCredentialBootstrap(currentUsers.rows, applied.rows.map((row) => row.migration_key));
+  for (const { user, migration } of changes) {
+    await client.query(
+      `INSERT INTO users (user_id, name, role, username, email, password_hash, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (user_id) DO UPDATE SET username = EXCLUDED.username, email = EXCLUDED.email,
+         password_hash = EXCLUDED.password_hash, status = EXCLUDED.status`,
+      [user.user_id, user.name, user.role, user.username, user.email || null, user.password_hash, user.status]
+    );
+    await client.query('INSERT INTO app_migrations (migration_key) VALUES ($1)', [migration]);
+  }
+
+  await client.query(`
+    CREATE INDEX IF NOT EXISTS users_username_lookup_idx ON users (lower(username));
+    CREATE INDEX IF NOT EXISTS users_email_lookup_idx ON users (lower(coalesce(email, '')));
+  `);
+
 }
 
 // ==========================================
@@ -452,53 +490,67 @@ export async function sqlFindUserByUsername(username: string): Promise<User | nu
   await initializeSqlTables();
   const pool = getPool();
   const normalized = username.trim().toLowerCase();
-  const res = await pool.query(
+  const res = await pool.query<User>(
     `SELECT * FROM users
      WHERE LOWER(username) = $1
+     ORDER BY created_at ASC, user_id ASC
      LIMIT 1`,
     [normalized]
   );
-  if (res.rows.length === 0) return null;
-  const r = res.rows[0];
+  return res.rows[0] ? normalizeSqlUser(res.rows[0]) : null;
+}
+
+export async function sqlRotateUserCredentials(actorId: string, target: User, username: string, passwordHash: string): Promise<boolean> {
+  return withSqlRlsContext({}, async (client) => {
+    await client.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
+    const actor = (await client.query<User>("SELECT role FROM users WHERE user_id = $1 AND status = 'ACTIVE'", [actorId])).rows[0];
+    if (!actor || !canManageCredentials(actor.role, target.role)) return false;
+    const result = await client.query(
+      `UPDATE users
+       SET username = $1, password_hash = $2
+       WHERE user_id = $3 AND role = $4 AND username = $5 AND password_hash = $6
+         AND NOT EXISTS (SELECT 1 FROM users other WHERE other.user_id <> $3
+           AND (lower(other.username) = $1 OR lower(coalesce(other.email, '')) = $1))`,
+      [username, passwordHash, target.user_id, target.role, target.username, target.password_hash]
+    );
+    return result.rowCount === 1;
+  });
+}
+
+function normalizeSqlUser(user: User): User {
   return {
-    user_id: r.user_id,
-    name: r.name,
-    role: r.role,
-    username: r.username,
-    password_hash: r.password_hash,
-    status: r.status,
-    employee_id: r.employee_id || undefined,
-    created_at: r.created_at,
+    ...user,
+    email: user.email || undefined,
+    email_alerts: user.email_alerts ?? true,
+    employee_id: user.employee_id || undefined,
   };
+}
+
+export async function sqlGetUserById(userId: string): Promise<User | null> {
+  await initializeSqlTables();
+  const result = await getPool().query<User>('SELECT * FROM users WHERE user_id = $1', [userId]);
+  return result.rows[0] ? normalizeSqlUser(result.rows[0]) : null;
 }
 
 export async function sqlGetAllUsers(): Promise<User[]> {
   await initializeSqlTables();
-  const pool = getPool();
-  const res = await pool.query('SELECT * FROM users ORDER BY created_at ASC');
-  return res.rows.map((r) => ({
-    user_id: r.user_id,
-    name: r.name,
-    role: r.role,
-    username: r.username,
-    password_hash: r.password_hash,
-    status: r.status,
-    employee_id: r.employee_id || undefined,
-    created_at: r.created_at,
-  }));
+  const res = await getPool().query<User>('SELECT * FROM users ORDER BY created_at ASC');
+  return res.rows.map(normalizeSqlUser);
 }
 
 export async function sqlCreateUser(user: User): Promise<void> {
   await initializeSqlTables();
   const pool = getPool();
   await pool.query(
-    `INSERT INTO users (user_id, name, role, username, password_hash, status, employee_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    `INSERT INTO users (user_id, name, role, username, email, email_alerts, password_hash, status, employee_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       user.user_id,
       user.name,
       user.role,
       user.username,
+      user.email || null,
+      user.email_alerts ?? true,
       user.password_hash,
       user.status,
       user.employee_id || null,
@@ -510,6 +562,33 @@ export async function sqlUpdateUserStatus(userId: string, status: UserStatus): P
   await initializeSqlTables();
   const pool = getPool();
   await pool.query('UPDATE users SET status = $1 WHERE user_id = $2', [status, userId]);
+}
+
+export async function sqlUpdateUser(
+  updates: Partial<User> & { user_id: string }
+): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `UPDATE users
+     SET name = COALESCE($1, name), role = COALESCE($2, role), username = COALESCE($3, username),
+       email = CASE WHEN $4::text IS NULL THEN email ELSE NULLIF($4, '') END,
+       email_alerts = COALESCE($5, email_alerts), password_hash = COALESCE($6, password_hash),
+       status = COALESCE($7, status),
+       employee_id = CASE WHEN $8::text IS NULL THEN employee_id ELSE NULLIF($8, '') END
+     WHERE user_id = $9`,
+    [
+      updates.name,
+      updates.role,
+      updates.username,
+      updates.email,
+      updates.email_alerts,
+      updates.password_hash,
+      updates.status,
+      updates.employee_id,
+      updates.user_id,
+    ]
+  );
 }
 
 export async function sqlDeleteUser(userId: string): Promise<void> {
@@ -1024,8 +1103,8 @@ export async function sqlRestoreBackup(data: {
       await client.query('DELETE FROM users');
       for (const u of data.users) {
         await client.query(
-          `INSERT INTO users (user_id, name, role, username, password_hash, status, employee_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          `INSERT INTO users (user_id, name, role, username, password_hash, status, employee_id, email, email_alerts, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, CURRENT_TIMESTAMP))`,
           [
             u.user_id,
             u.name,
@@ -1034,6 +1113,9 @@ export async function sqlRestoreBackup(data: {
             u.password_hash,
             u.status,
             u.employee_id || null,
+            u.email || null,
+            u.email_alerts ?? true,
+            u.created_at || null,
           ]
         );
       }
@@ -1278,4 +1360,39 @@ export async function sqlUpdatePayrollRunWithVersion(
     [updated.status, updated.version, JSON.stringify(updated), updated.run_id, expectedVersion]
   );
   return (res.rowCount || 0) > 0;
+}
+
+export async function sqlRecordEmailLog(entry: EmailLogRecord): Promise<void> {
+  await initializeSqlTables();
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO email_logs (email_id, to_email, subject, event_type, status, provider_id, error, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      entry.email_id,
+      entry.to_email,
+      entry.subject,
+      entry.event_type,
+      entry.status,
+      entry.provider_id || null,
+      entry.error || null,
+      entry.created_at,
+    ]
+  );
+}
+
+export async function sqlGetEmailLogs(): Promise<EmailLogRecord[]> {
+  await initializeSqlTables();
+  const pool = getPool();
+  const res = await pool.query('SELECT * FROM email_logs ORDER BY created_at DESC LIMIT 200');
+  return res.rows.map((r) => ({
+    email_id: r.email_id,
+    to_email: r.to_email,
+    subject: r.subject,
+    event_type: r.event_type,
+    status: r.status,
+    provider_id: r.provider_id || undefined,
+    error: r.error || undefined,
+    created_at: r.created_at,
+  }));
 }

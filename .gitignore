@@ -9,8 +9,13 @@
 /build
 
 # Environment files with private keys
+.env
+.env.production
 .env.local
 .env*.local
+data/cubic_database.json
+data/cubic_database.json.*.tmp
+*.tsbuildinfo
 
 # Debug logs
 npm-debug.log*

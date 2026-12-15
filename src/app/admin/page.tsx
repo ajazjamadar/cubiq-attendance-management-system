@@ -1,3 +1,4 @@
+import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import {
   getAllLocations,
@@ -14,6 +15,7 @@ import { getDateInTimeZone } from '@/lib/date-utils';
 export const revalidate = 0;
 
 export default async function AdminDashboardPage() {
+  await requireWorkspacePage('admin');
   const today = new Date().toISOString().split('T')[0];
 
   const [locations, users, employees, attendanceRecords, supervisorAttendance, fieldReports] =

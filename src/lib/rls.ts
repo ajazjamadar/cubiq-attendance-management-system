@@ -1,6 +1,17 @@
 import { getSession } from './auth';
 import { getAllLocations, getAllEmployees } from './db';
 import { AuthSession } from '@/types';
+import { redirect } from 'next/navigation';
+import { canAccessWorkspace, getRoleHome, isAdminOrHigher } from './roles';
+
+export async function requireWorkspacePage(workspace: 'admin' | 'administrator' | 'supervisor' | 'employee'): Promise<AuthSession> {
+  const session = await getSession();
+  if (!session) {
+    redirect(workspace === 'admin' ? '/admin-login' : workspace === 'administrator' ? '/administrator-login' : '/login');
+  }
+  if (!canAccessWorkspace(session.role, workspace)) redirect(getRoleHome(session.role));
+  return session;
+}
 
 /**
  * Row-Level Security (RLS) Authorization Guards.
@@ -15,9 +26,17 @@ export async function requireAuthSession(): Promise<AuthSession> {
   return session;
 }
 
+export async function requireAdministratorSession(): Promise<AuthSession> {
+  const session = await requireAuthSession();
+  if (session.role !== 'ADMINISTRATOR') {
+    throw new Error('Forbidden: Master Administrator privileges are required.');
+  }
+  return session;
+}
+
 export async function requireAdminSession(): Promise<AuthSession> {
   const session = await requireAuthSession();
-  if (session.role !== 'ADMIN') {
+  if (!isAdminOrHigher(session.role)) {
     throw new Error('Forbidden: Administrator privileges are required.');
   }
   return session;
@@ -25,7 +44,7 @@ export async function requireAdminSession(): Promise<AuthSession> {
 
 export async function requireAdminOrSupervisorSession(): Promise<AuthSession> {
   const session = await requireAuthSession();
-  if (session.role !== 'ADMIN' && session.role !== 'SUPERVISOR') {
+  if (!isAdminOrHigher(session.role) && session.role !== 'SUPERVISOR') {
     throw new Error('Forbidden: Administrator or supervisor access is required.');
   }
   return session;
@@ -44,7 +63,7 @@ export async function requireEmployeeSession(): Promise<AuthSession> {
  * (preventing stale/tampered client location IDs from bypassing row-level ownership).
  */
 export async function getAuthorizedLocationIds(session: AuthSession): Promise<string[] | 'ALL'> {
-  if (session.role === 'ADMIN') return 'ALL';
+  if (isAdminOrHigher(session.role)) return 'ALL';
   if (session.role === 'EMPLOYEE') {
     if (!session.employee_id) return [];
     const employee = (await getAllEmployees()).find(
@@ -60,7 +79,7 @@ export async function getAuthorizedLocationIds(session: AuthSession): Promise<st
 }
 
 export async function assertCanAccessLocation(session: AuthSession, locationId: string): Promise<void> {
-  if (session.role === 'ADMIN') return;
+  if (isAdminOrHigher(session.role)) return;
   const allowed = await getAuthorizedLocationIds(session);
   if (allowed !== 'ALL' && !allowed.includes(locationId)) {
     throw new Error('Row-Level Security: You do not have access to this site location.');
@@ -68,7 +87,7 @@ export async function assertCanAccessLocation(session: AuthSession, locationId: 
 }
 
 export async function assertCanAccessEmployee(session: AuthSession, employeeId: string): Promise<void> {
-  if (session.role === 'ADMIN') return;
+  if (isAdminOrHigher(session.role)) return;
   if (session.role === 'EMPLOYEE' && session.employee_id !== employeeId) {
     throw new Error('Forbidden: You can only access your own employee record.');
   }

@@ -1,18 +1,7 @@
-import React from 'react';
-import { getSession } from '@/lib/auth';
-import { redirect } from 'next/navigation';
 import AppShell from '@/components/AppShell';
+import { requireWorkspacePage } from '@/lib/rls';
 
-export default async function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const session = await getSession();
-
-  if (!session || session.role !== 'ADMIN') {
-    redirect('/login');
-  }
-
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  const session = await requireWorkspacePage('admin');
   return <AppShell session={session}>{children}</AppShell>;
 }

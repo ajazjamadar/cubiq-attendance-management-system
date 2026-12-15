@@ -20,6 +20,7 @@ import {
 } from '@/app/actions/attendance';
 import { submitOvertimeRequestAction } from '@/app/actions/overtime';
 import { formatMinutesAsHHMM } from '@/lib/overtime-engine';
+import { isAdminOrHigher } from '@/lib/roles';
 import PageHeader from '@/components/ui/PageHeader';
 import KpiCard from '@/components/ui/KpiCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -206,7 +207,7 @@ export default function SupervisorAttendanceClient({
 
     try {
       let coords = userCoords;
-      if (!coords && !(session.role === 'ADMIN' && adminBypassGeofence)) {
+      if (!coords && !(isAdminOrHigher(session.role) && adminBypassGeofence)) {
         coords = await getGpsPosition();
       }
 
@@ -217,7 +218,7 @@ export default function SupervisorAttendanceClient({
         latitude: coords?.lat ?? currentLocation.latitude,
         longitude: coords?.lng ?? currentLocation.longitude,
         customTime: useCustomTime ? customTime : undefined,
-        bypassGeofence: session.role === 'ADMIN' && adminBypassGeofence,
+        bypassGeofence: isAdminOrHigher(session.role) && adminBypassGeofence,
       });
 
       if (!res.success) {
@@ -272,7 +273,7 @@ export default function SupervisorAttendanceClient({
 
     try {
       let coords = userCoords;
-      if (!coords && !(session.role === 'ADMIN' && adminBypassGeofence)) {
+      if (!coords && !(isAdminOrHigher(session.role) && adminBypassGeofence)) {
         coords = await getGpsPosition();
       }
 
@@ -283,7 +284,7 @@ export default function SupervisorAttendanceClient({
         latitude: coords?.lat ?? currentLocation.latitude,
         longitude: coords?.lng ?? currentLocation.longitude,
         customTime: useCustomTime ? customTime : undefined,
-        bypassGeofence: session.role === 'ADMIN' && adminBypassGeofence,
+        bypassGeofence: isAdminOrHigher(session.role) && adminBypassGeofence,
       });
 
       if (!res.success) {
@@ -318,7 +319,7 @@ export default function SupervisorAttendanceClient({
       latitude: userCoords?.lat,
       longitude: userCoords?.lng,
       customTime: useCustomTime ? customTime : undefined,
-      bypassGeofence: session.role === 'ADMIN' && adminBypassGeofence,
+      bypassGeofence: isAdminOrHigher(session.role) && adminBypassGeofence,
     });
 
     if (!res.success) {
@@ -852,7 +853,7 @@ export default function SupervisorAttendanceClient({
             />
           )}
 
-          {session.role === 'ADMIN' && (
+          {isAdminOrHigher(session.role) && (
             <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-[#9A2E07] dark:text-[#FFA075] bg-safety-500/10 border border-safety-500/30 cursor-pointer">
               <input
                 type="checkbox"

@@ -1,3 +1,4 @@
+import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import {
   getAllEmployees,
@@ -13,6 +14,7 @@ import PayrollManagerClient from './PayrollManagerClient';
 export const revalidate = 0;
 
 export default async function AdminPayrollPage() {
+  await requireWorkspacePage('admin');
   const [
     employees,
     attendanceRecords,

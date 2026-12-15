@@ -24,10 +24,11 @@ import { captureError } from '@/lib/telemetry';
 import { revalidatePath } from 'next/cache';
 import { randomBytes, randomUUID } from 'crypto';
 import { hashPassword } from '@/lib/auth';
+import { isAdminOrHigher } from '@/lib/roles';
 
 export async function createEmployeeAction(formData: FormData) {
   try {
-    const session = await requireAdminOrSupervisorSession();
+    const session = await requireAdminSession();
 
     const name = (formData.get('name') as string)?.trim() || '';
     const phone = (formData.get('phone') as string)?.trim() || '';
@@ -95,12 +96,12 @@ export async function updateEmployeeAction(formData: FormData) {
     const phone = (formData.get('phone') as string)?.trim() || '';
     const designation = (formData.get('designation') as string)?.trim() || '';
     const locationId = (formData.get('location_id') as string)?.trim() || '';
-    const status = ((formData.get('status') as string)?.trim() as UserStatus) || 'ACTIVE';
+    const requestedStatus = (formData.get('status') as string)?.trim() as UserStatus | undefined;
 
     if (!employeeId) {
       return { success: false, error: 'Employee ID is required.' };
     }
-    if (status !== 'ACTIVE' && status !== 'INACTIVE') {
+    if (requestedStatus && requestedStatus !== 'ACTIVE' && requestedStatus !== 'INACTIVE') {
       return { success: false, error: 'Invalid employee status.' };
     }
 
@@ -112,7 +113,11 @@ export async function updateEmployeeAction(formData: FormData) {
     await assertCanAccessEmployee(session, employeeId);
     await assertCanAccessLocation(session, locationId);
 
-    const location = await getLocationById(locationId);
+    const [location, employees] = await Promise.all([getLocationById(locationId), getAllEmployees()]);
+    const current = employees.find((employee) => employee.employee_id === employeeId);
+    if (!current) return { success: false, error: 'Employee record not found.' };
+    const canChangeStatus = isAdminOrHigher(session.role);
+    const status = canChangeStatus ? requestedStatus || current.status : current.status;
 
     const updatedEmployee: Employee = {
       employee_id: employeeId,
@@ -128,7 +133,7 @@ export async function updateEmployeeAction(formData: FormData) {
     const linkedUser = (await getAllUsers()).find(
       (user) => user.role === 'EMPLOYEE' && user.employee_id === employeeId
     );
-    if (linkedUser) {
+    if (canChangeStatus && linkedUser && status !== current.status) {
       await updateUserStatus(linkedUser.user_id, status);
     }
     revalidatePath('/supervisor');
@@ -220,6 +225,7 @@ export async function createEmployeePortalAccountAction(
     });
 
     revalidatePath('/admin/employees');
+    revalidatePath('/admin/accounts');
     return { success: true, username, temporaryPassword, employeeId };
   } catch (err: unknown) {
     return {

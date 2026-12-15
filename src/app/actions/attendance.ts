@@ -28,6 +28,7 @@ import { checkRateLimit, getClientIdentifier } from '@/lib/rate-limit';
 import { normalizeTimeToSeconds, validateAttendanceTimingInput } from '@/lib/validation';
 import { trackEvent, captureError } from '@/lib/telemetry';
 import { revalidatePath } from 'next/cache';
+import { isAdminOrHigher } from '@/lib/roles';
 
 /**
  * Mark Employee Check-In with GPS geofencing & RLS enforcement
@@ -72,7 +73,7 @@ export async function markEmployeeCheckInAction(params: {
     const employeeId = employee.employee_id;
     const employeeName = employee.name;
     const { locationId, latitude, longitude } = params;
-    const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
+    const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
 
     const location = await getLocationById(locationId);
     if (!location) {
@@ -111,9 +112,9 @@ export async function markEmployeeCheckInAction(params: {
     }
 
     const now = new Date();
-    const date = params.customDate && session.role === 'ADMIN' ? params.customDate : now.toISOString().split('T')[0];
+    const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : now.toISOString().split('T')[0];
     const time =
-      params.customTime && (session.role === 'ADMIN' || session.role === 'SUPERVISOR')
+      params.customTime && (isAdminOrHigher(session.role) || session.role === 'SUPERVISOR')
         ? normalizeTimeToSeconds(params.customTime)
         : now.toTimeString().split(' ')[0];
 
@@ -155,7 +156,7 @@ export async function markEmployeeCheckInAction(params: {
     await recordEmployeeCheckIn(record);
     await trackEvent({
       eventType: 'check_in',
-      path: session.role === 'ADMIN' ? '/admin/attendance' : '/supervisor',
+      path: isAdminOrHigher(session.role) ? '/admin/attendance' : '/supervisor',
       role: session.role,
       metadata: location.location_name,
     });
@@ -205,7 +206,7 @@ export async function markEmployeeCheckOutAction(params: {
     }
     const locationId = employee.location_id;
 
-    const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
+    const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
     if (!isAdminOverride && locationId && latitude !== undefined && longitude !== undefined) {
       const location = await getLocationById(locationId);
       if (location) {
@@ -234,7 +235,7 @@ export async function markEmployeeCheckOutAction(params: {
     await recordEmployeeCheckOut(attendanceId, time);
     await trackEvent({
       eventType: 'check_out',
-      path: session.role === 'ADMIN' ? '/admin/attendance' : '/supervisor',
+      path: isAdminOrHigher(session.role) ? '/admin/attendance' : '/supervisor',
       role: session.role,
     });
 
@@ -266,7 +267,7 @@ export async function markSupervisorCheckInAction(params: {
 }) {
   try {
     const session = await requireAdminOrSupervisorSession();
-    if (session.role !== 'ADMIN' && session.user_id !== params.supervisorId) {
+    if (!isAdminOrHigher(session.role) && session.user_id !== params.supervisorId) {
       return { success: false, message: 'Row-Level Security: You can only check in for yourself.' };
     }
     await assertCanAccessLocation(session, params.locationId);
@@ -275,13 +276,13 @@ export async function markSupervisorCheckInAction(params: {
       (candidate) =>
         candidate.user_id === params.supervisorId &&
         (candidate.role === 'SUPERVISOR' ||
-          (session.role === 'ADMIN' && candidate.role === 'ADMIN'))
+          (isAdminOrHigher(session.role) && isAdminOrHigher(candidate.role)))
     );
     if (!user) return { success: false, message: 'Supervisor account was not found.' };
     const supervisorId = user.user_id;
     const supervisorName = user.name;
     const { locationId, latitude, longitude } = params;
-    const isAdminOverride = session.role === 'ADMIN' && params.bypassGeofence;
+    const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
 
     const location = await getLocationById(locationId);
     if (!location) {
@@ -314,7 +315,7 @@ export async function markSupervisorCheckInAction(params: {
     }
 
     const now = new Date();
-    const date = params.customDate && session.role === 'ADMIN' ? params.customDate : now.toISOString().split('T')[0];
+    const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : now.toISOString().split('T')[0];
     const time = params.customTime ? normalizeTimeToSeconds(params.customTime) : now.toTimeString().split(' ')[0];
 
     const existing = await getSupervisorAttendanceRecords(date);
@@ -367,7 +368,7 @@ export async function markSupervisorCheckOutAction(attendanceId: string, customT
       (candidate) => candidate.attendance_id === attendanceId
     );
     if (!record) return { success: false, message: 'Supervisor attendance record was not found.' };
-    if (session.role !== 'ADMIN' && record.supervisor_id !== session.user_id) {
+    if (!isAdminOrHigher(session.role) && record.supervisor_id !== session.user_id) {
       return { success: false, message: 'You can only check out your own attendance record.' };
     }
     const now = new Date();

@@ -1,3 +1,4 @@
+import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import { getAttendanceRecords, getSupervisorAttendanceRecords } from '@/lib/db';
 import ReportsViewerClient from './ReportsViewerClient';
@@ -5,6 +6,7 @@ import ReportsViewerClient from './ReportsViewerClient';
 export const revalidate = 0;
 
 export default async function AdminReportsPage() {
+  await requireWorkspacePage('admin');
   const [employeeRecords, supervisorRecords] = await Promise.all([
     getAttendanceRecords(),
     getSupervisorAttendanceRecords(),

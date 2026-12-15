@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 
 interface Props {
+  canManageBackups: boolean;
   storageMode: string;
   initialApiKeys: Omit<ApiKeyRecord, 'key_hash'>[];
   analyticsEvents: AnalyticsEvent[];
@@ -33,6 +34,7 @@ interface Props {
 }
 
 export default function SystemConsoleClient({
+  canManageBackups,
   storageMode,
   initialApiKeys,
   analyticsEvents,
@@ -195,8 +197,7 @@ export default function SystemConsoleClient({
         </div>
       </div>
 
-      {/* Database Backups & Restore */}
-      <div className="glass-panel p-6 rounded-2xl space-y-4">
+      {canManageBackups && <div className="glass-panel p-6 rounded-2xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-storm-200 dark:border-white/[0.08] pb-4">
           <div className="flex items-center gap-2.5">
             <Database className="w-5 h-5 text-safety-500" />
@@ -235,7 +236,7 @@ export default function SystemConsoleClient({
             </label>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Backend API Keys Management */}
       <div className="glass-panel p-6 rounded-2xl space-y-4">
@@ -244,7 +245,7 @@ export default function SystemConsoleClient({
           <div>
             <h2 className="text-base font-bold text-storm-900 dark:text-white">Backend API Keys</h2>
             <p className="text-xs text-storm-500 dark:text-storm-400">
-              Authenticate external backend scripts against <code>/api/v1/attendance</code> and <code>/api/admin/backup</code> via <code>x-api-key</code> header. Keys are stored SHA-256 hashed on the server.
+              Use the <code>x-api-key</code> header to authenticate attendance integrations. Backup access requires a key issued by a Master Administrator.
             </p>
           </div>
         </div>

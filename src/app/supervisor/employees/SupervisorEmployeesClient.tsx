@@ -1,11 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { SiteLocation, Employee, UserStatus } from '@/types';
-import { createEmployeeAction, updateEmployeeAction } from '@/app/actions/employees';
+import { SiteLocation, Employee } from '@/types';
+import { updateEmployeeAction } from '@/app/actions/employees';
 import {
   Users,
-  Plus,
   Edit2,
   Phone,
   Briefcase,
@@ -26,65 +25,21 @@ export default function SupervisorEmployeesClient({
   initialEmployees,
 }: Props) {
   const [employees, setEmployees] = useState<Employee[]>(initialEmployees);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
-
-  const [employeeIdInput, setEmployeeIdInput] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [designation, setDesignation] = useState('');
 
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editDesignation, setEditDesignation] = useState('');
-  const [editStatus, setEditStatus] = useState<UserStatus>('ACTIVE');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const handleAddSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!assignedLocation) {
-      setError('No assigned work location found.');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    const formData = new FormData();
-    if (employeeIdInput.trim()) {
-      formData.append('employee_id', employeeIdInput.trim().toUpperCase());
-    }
-    formData.append('name', name);
-    formData.append('phone', phone);
-    formData.append('designation', designation);
-    formData.append('location_id', assignedLocation.location_id);
-
-    const res = await createEmployeeAction(formData);
-    if (!res.success) {
-      setError(res.error || 'Failed to add employee');
-      setLoading(false);
-    } else {
-      setEmployees([res.employee!, ...employees]);
-      setSuccessMsg(`Employee ${name} added successfully! (ID: ${res.employee!.employee_id})`);
-      setTimeout(() => setSuccessMsg(null), 4000);
-      setEmployeeIdInput('');
-      setName('');
-      setPhone('');
-      setDesignation('');
-      setIsAddModalOpen(false);
-      setLoading(false);
-    }
-  };
 
   const openEditModal = (emp: Employee) => {
     setEditingEmployee(emp);
     setEditName(emp.name);
     setEditPhone(emp.phone);
     setEditDesignation(emp.designation);
-    setEditStatus(emp.status);
     setError(null);
   };
 
@@ -101,7 +56,6 @@ export default function SupervisorEmployeesClient({
     formData.append('phone', editPhone);
     formData.append('designation', editDesignation);
     formData.append('location_id', assignedLocation.location_id);
-    formData.append('status', editStatus);
 
     const res = await updateEmployeeAction(formData);
     if (!res.success) {
@@ -146,17 +100,6 @@ export default function SupervisorEmployeesClient({
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            setError(null);
-            setIsAddModalOpen(true);
-          }}
-          disabled={!assignedLocation}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-sm font-semibold shadow-xs transition disabled:opacity-50"
-        >
-          <Plus className="w-4 h-4" />
-          Add Employee
-        </button>
       </div>
 
       {/* Employees Table */}
@@ -176,7 +119,7 @@ export default function SupervisorEmployeesClient({
               {employees.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center text-storm-400 dark:text-storm-500 text-sm">
-                    No employees registered under this location yet. Click &ldquo;Add Employee&rdquo; to register one.
+                    No employees are assigned to this site yet.
                   </td>
                 </tr>
               ) : (
@@ -227,118 +170,6 @@ export default function SupervisorEmployeesClient({
           </table>
         </div>
       </div>
-
-      {/* Modal: Add Employee */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-safety-500" />
-                <h3 className="font-bold text-storm-900 dark:text-white text-base">Add Site Employee</h3>
-              </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-storm-400 hover:text-storm-800 dark:hover:text-white p-1 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddSubmit} className="space-y-4">
-              {error && (
-                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
-                  Employee ID (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. CI25-001 (auto-generated if blank)"
-                  value={employeeIdInput}
-                  onChange={(e) => setEmployeeIdInput(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm font-mono uppercase bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
-                  Full Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Md Afnan"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
-                  Phone Number *
-                </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="e.g. +91 9876543210"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
-                  Designation / Role *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Site Engineer, Mason, Welder"
-                  value={designation}
-                  onChange={(e) => setDesignation(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
-                />
-              </div>
-
-              <div className="p-3 bg-storm-100/80 dark:bg-matte-850 border border-storm-200 dark:border-white/[0.08] rounded-xl text-xs text-storm-600 dark:text-storm-300 space-y-1">
-                <div>
-                  <span className="font-semibold text-storm-800 dark:text-storm-100">Assigned Location:</span>{' '}
-                  {assignedLocation?.location_name}
-                </div>
-                <div className="text-[11px] text-storm-400 dark:text-storm-500">
-                  Employee ID will be automatically generated upon creation.
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-storm-200 dark:border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 border border-storm-200 dark:border-white/10 hover:bg-storm-100 dark:hover:bg-matte-800 text-storm-700 dark:text-storm-300 rounded-xl text-sm font-semibold transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-sm font-semibold shadow-xs transition disabled:opacity-50"
-                >
-                  {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Register Worker
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Modal: Edit Employee */}
       {editingEmployee && (
@@ -416,19 +247,6 @@ export default function SupervisorEmployeesClient({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-storm-700 dark:text-storm-300 uppercase tracking-wider">
-                  Status
-                </label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as UserStatus)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
-                >
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="INACTIVE">INACTIVE</option>
-                </select>
-              </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-storm-200 dark:border-white/[0.08]">
                 <button

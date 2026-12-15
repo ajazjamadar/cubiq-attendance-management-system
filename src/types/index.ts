@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'SUPERVISOR' | 'EMPLOYEE';
+export type UserRole = 'ADMINISTRATOR' | 'ADMIN' | 'SUPERVISOR' | 'EMPLOYEE';
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'CHECKED_IN' | 'LATE' | 'HALF_DAY';
 
@@ -17,10 +17,31 @@ export interface User {
   name: string;
   role: UserRole;
   username: string;
+  email?: string;
+  email_alerts?: boolean;
   password_hash: string;
   status: UserStatus;
   employee_id?: string;
   created_at?: string;
+}
+
+export interface EmailLogRecord {
+  email_id: string;
+  to_email: string;
+  subject: string;
+  event_type:
+    | 'LOGIN_OTP'
+    | 'LOGIN_ALERT'
+    | 'LOGOUT_ALERT'
+    | 'PASSWORD_RESET'
+    | 'PASSWORD_CHANGED'
+    | 'WELCOME_CREDENTIALS'
+    | 'SIGNUP_VERIFY'
+    | 'TEST_EMAIL';
+  status: 'SENT' | 'FAILED' | 'SKIPPED';
+  provider_id?: string;
+  error?: string;
+  created_at: string;
 }
 
 export interface SiteLocation {
@@ -219,6 +240,8 @@ export interface AuthSession {
   user_id: string;
   name: string;
   username: string;
+  email?: string;
+  email_alerts?: boolean;
   role: UserRole;
   employee_id?: string;
   assigned_location_id?: string;

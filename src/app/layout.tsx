@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './design.css';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
 import ErrorTrackerInit from '@/components/ErrorTrackerInit';
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#FF5A1F' },
-    { media: '(prefers-color-scheme: dark)', color: '#090A0C' },
+    { media: '(prefers-color-scheme: light)', color: '#f8f7f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#151513' },
   ],
   width: 'device-width',
   initialScale: 1,

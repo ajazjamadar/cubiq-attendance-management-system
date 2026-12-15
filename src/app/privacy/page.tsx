@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
-import { ShieldCheck, ArrowLeft, Lock, MapPin, Database, FileText } from 'lucide-react';
-import ThemeToggle from '@/components/ThemeToggle';
+import { ShieldCheck, Lock, MapPin, Database, FileText } from 'lucide-react';
+import { PublicFooter, PublicHeader } from '@/components/PublicSite';
 
 export const metadata = {
   title: 'Privacy Policy',
@@ -9,29 +9,10 @@ export const metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="min-h-screen bg-storm-50 dark:bg-matte-950 bg-industrial-grid text-storm-900 dark:text-storm-50 flex flex-col">
-      <header className="glass-bar border-b sticky top-0 z-20">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-storm-700 dark:text-storm-200 hover:text-safety-500 transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Portal
-          </Link>
-          <div className="flex items-center gap-2">
-            <Link href="/terms" className="text-xs font-semibold text-storm-500 hover:text-safety-500 px-2">
-              Terms of Service
-            </Link>
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
+    <div className="cubiq-site">
+      <PublicHeader />
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 space-y-6">
-        <div className="glass-panel rounded-3xl p-6 sm:p-10 space-y-8 relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-safety-500" />
-
+        <div className="site-card p-6 sm:p-10 space-y-8">
           <div className="space-y-2 border-b border-storm-200 dark:border-white/[0.08] pb-6">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-safety-600 dark:text-safety-400">
               <ShieldCheck className="w-4 h-4" />
@@ -41,7 +22,7 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h1>
             <p className="text-xs text-storm-500 dark:text-storm-400">
-              Effective Date: December 2026 • CUBIQ Interior & Modular Attendance Platform
+              Effective December 2026 • CUBIQ Interior & Modular Attendance Platform
             </p>
           </div>
 
@@ -100,6 +81,7 @@ export default function PrivacyPolicyPage() {
           </section>
         </div>
       </main>
+      <PublicFooter />
     </div>
   );
 }
