@@ -123,7 +123,8 @@ export default function AdminOverviewClient({
   const attendanceByEmployee = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
     scopedAttendance.forEach((r) => {
-      map.set(r.employee_id, r);
+      const first = map.get(r.employee_id);
+      if (!first || first.status === 'ABSENT' || (r.status !== 'ABSENT' && r.check_in < first.check_in)) map.set(r.employee_id, r);
     });
     return map;
   }, [scopedAttendance]);
@@ -200,13 +201,13 @@ export default function AdminOverviewClient({
           href: `/admin/attendance?date=${encodeURIComponent(dateScope)}&location=${encodeURIComponent(
             targetLocId
           )}&status=OPEN`,
-          actionLabel: 'Review correction',
+          actionLabel: 'Check out',
         });
       }
     });
 
-    // 2. Late check-ins
-    scopedAttendance.forEach((rec) => {
+    // 2. Late arrivals are based on the first shift of the day.
+    attendanceByEmployee.forEach((rec) => {
       const site = getRecordSite(rec);
       const targetLocId = site?.location_id || siteScope;
       const isLate =
@@ -278,7 +279,8 @@ export default function AdminOverviewClient({
       let missing = 0;
 
       siteWorkers.forEach((emp) => {
-        const rec = siteLogs.find((r) => r.employee_id === emp.employee_id);
+        const rec = siteLogs.filter(r => r.employee_id === emp.employee_id && r.status !== 'ABSENT')
+          .sort((a, b) => a.check_in.localeCompare(b.check_in))[0];
         if (!rec || rec.status === 'ABSENT') {
           missing += 1;
           return;

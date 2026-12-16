@@ -1,3 +1,4 @@
+import { Shift, validateCheckout, validateShift } from './shifts';
 import { Pool, PoolClient } from 'pg';
 import { parseIntoClientConfig } from 'pg-connection-string';
 import { attachDatabasePool } from '@vercel/functions';
@@ -827,10 +828,30 @@ export async function sqlGetAttendanceRecords(date?: string): Promise<Attendance
   }));
 }
 
+// Serialize writes for one person so simultaneous portal requests cannot open overlapping shifts.
+async function writeShift(
+  table: 'attendance' | 'supervisor_attendance',
+  change: Partial<Shift> & { attendance_id: string },
+  operation: 'insert' | 'update' | 'checkout',
+  write: (client: PoolClient) => Promise<unknown>
+) {
+  const key = table === 'attendance' ? 'employee_id' : 'supervisor_id';
+  await withSqlRlsContext({}, async client => {
+    const current: Shift | undefined = operation === 'insert' ? undefined :
+      (await client.query(`SELECT * FROM ${table} WHERE attendance_id = $1 FOR UPDATE`, [change.attendance_id])).rows[0];
+    if (!current && operation !== 'insert') throw new Error('Attendance record was not found.');
+    const next = { ...current, ...change } as Shift;
+    const person = 'employee_id' in next ? next.employee_id : next.supervisor_id;
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [table + ':' + person]);
+    const { rows } = await client.query(`SELECT * FROM ${table} WHERE ${key} = $1 AND date = $2`, [person, next.date]);
+    if (operation === 'checkout') validateCheckout(current, next.check_out, rows);
+    else validateShift(next, rows);
+    await write(client);
+  });
+}
+
 export async function sqlRecordEmployeeCheckIn(record: AttendanceRecord): Promise<void> {
-  await initializeSqlTables();
-  const pool = getPool();
-  await pool.query(
+  await writeShift('attendance', record, 'insert', client => client.query(
     `INSERT INTO attendance (attendance_id, employee_id, name, date, check_in, check_out, latitude, longitude, status, location_name, notes)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
@@ -846,27 +867,23 @@ export async function sqlRecordEmployeeCheckIn(record: AttendanceRecord): Promis
       record.location_name || '',
       record.notes || null,
     ]
-  );
+  ));
 }
 
 export async function sqlRecordEmployeeCheckOut(
   attendanceId: string,
   checkOutTime: string
 ): Promise<void> {
-  await initializeSqlTables();
-  const pool = getPool();
-  await pool.query('UPDATE attendance SET check_out = $1 WHERE attendance_id = $2', [
+  await writeShift('attendance', { attendance_id: attendanceId, check_out: checkOutTime }, 'checkout', client => client.query(`UPDATE attendance SET check_out = $1, status = CASE WHEN status = 'CHECKED_IN' THEN 'PRESENT' ELSE status END WHERE attendance_id = $2`, [
     checkOutTime,
     attendanceId,
-  ]);
+  ]));
 }
 
 export async function sqlUpdateAttendanceRecord(
   record: Partial<AttendanceRecord> & { attendance_id: string }
 ): Promise<void> {
-  await initializeSqlTables();
-  const pool = getPool();
-  await pool.query(
+  await writeShift('attendance', record, 'update', client => client.query(
     `UPDATE attendance
      SET date = COALESCE($1, date),
          check_in = COALESCE($2, check_in),
@@ -884,7 +901,7 @@ export async function sqlUpdateAttendanceRecord(
       record.notes ?? null,
       record.attendance_id,
     ]
-  );
+  ));
 }
 
 export async function sqlDeleteAttendanceRecord(attendanceId: string): Promise<void> {
@@ -923,9 +940,7 @@ export async function sqlGetSupervisorAttendanceRecords(
 export async function sqlRecordSupervisorCheckIn(
   record: SupervisorAttendanceRecord
 ): Promise<void> {
-  await initializeSqlTables();
-  const pool = getPool();
-  await pool.query(
+  await writeShift('supervisor_attendance', record, 'insert', client => client.query(
     `INSERT INTO supervisor_attendance (attendance_id, supervisor_id, name, date, check_in, check_out, latitude, longitude, location_name, notes)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
@@ -940,27 +955,23 @@ export async function sqlRecordSupervisorCheckIn(
       record.location_name || '',
       record.notes || null,
     ]
-  );
+  ));
 }
 
 export async function sqlRecordSupervisorCheckOut(
   attendanceId: string,
   checkOutTime: string
 ): Promise<void> {
-  await initializeSqlTables();
-  const pool = getPool();
-  await pool.query('UPDATE supervisor_attendance SET check_out = $1 WHERE attendance_id = $2', [
+  await writeShift('supervisor_attendance', { attendance_id: attendanceId, check_out: checkOutTime }, 'checkout', client => client.query('UPDATE supervisor_attendance SET check_out = $1 WHERE attendance_id = $2', [
     checkOutTime,
     attendanceId,
-  ]);
+  ]));
 }
 
 export async function sqlUpdateSupervisorAttendanceRecord(
   record: Partial<SupervisorAttendanceRecord> & { attendance_id: string }
 ): Promise<void> {
-  await initializeSqlTables();
-  const pool = getPool();
-  await pool.query(
+  await writeShift('supervisor_attendance', record, 'update', client => client.query(
     `UPDATE supervisor_attendance
      SET date = COALESCE($1, date),
          check_in = COALESCE($2, check_in),
@@ -976,7 +987,7 @@ export async function sqlUpdateSupervisorAttendanceRecord(
       record.notes ?? null,
       record.attendance_id,
     ]
-  );
+  ));
 }
 
 export async function sqlDeleteSupervisorAttendanceRecord(attendanceId: string): Promise<void> {

@@ -138,14 +138,11 @@ export async function submitOvertimeRequestAction(params: {
       return { success: false, error: overlap.reason };
     }
 
-    const dayRecord = existingRecords.find(
-      (r) =>
-        (params.attendanceId && r.attendance_id === params.attendanceId) ||
-        (r.employee_id === emp.employee_id && r.date === params.workDate)
-    );
-
+    const shifts = existingRecords.filter(r => r.employee_id === emp.employee_id && r.date === params.workDate && r.status !== 'ABSENT')
+      .sort((a,b) => a.check_in.localeCompare(b.check_in));
+    const dayRecord = shifts[0];
     const evalResult = evaluateAttendanceOvertime({
-      record: dayRecord,
+      record: dayRecord, shifts,
       employee: emp,
       location: loc,
       policies,
@@ -276,13 +273,11 @@ export async function reviewOvertimeRequestAction(params: {
       const loc = locations.find((l) => l.location_id === params.locationId);
       if (!emp || !loc) return { success: false, error: 'Employee or location not found.' };
 
-      const dayRecord = records.find(
-        (r) =>
-          (params.attendanceId && r.attendance_id === params.attendanceId) ||
-          (r.employee_id === emp.employee_id && r.date === params.workDate)
-      );
+      const shifts = records.filter(r => r.employee_id === emp.employee_id && r.date === params.workDate && r.status !== 'ABSENT')
+        .sort((a,b) => a.check_in.localeCompare(b.check_in));
+      const dayRecord = shifts[0];
       const breakdown = evaluateAttendanceOvertime({
-        record: dayRecord,
+        record: dayRecord, shifts,
         employee: emp,
         location: loc,
         policies,

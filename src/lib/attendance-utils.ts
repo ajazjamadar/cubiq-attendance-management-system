@@ -1,3 +1,5 @@
+import type { AttendanceRecord } from '@/types';
+import { workedPeriods } from './shifts';
 import { evaluateIntervalMinutes, parseTimeToSeconds } from './overtime-engine';
 
 /**
@@ -67,6 +69,27 @@ export function calculateHoursWorked(
     hoursDecimal: parseFloat(totalHours.toFixed(2)),
     formatted: `${h}h ${m}m`,
     isComplete: true,
+  };
+}
+
+/** Sum actual work periods, excluding gaps and charging a site's break only once per day. */
+export function dailyHours(shifts: AttendanceRecord[], defaultBreak = 0) {
+  let minutes = 0;
+  let complete = true;
+  for (const shift of workedPeriods(shifts)) {
+    const interval = evaluateIntervalMinutes({
+      workDate: shift.date, checkIn: shift.check_in, checkOut: shift.check_out,
+      checkOutDate: shift.check_out_date, isOvernight: shift.is_overnight,
+    });
+    if (interval.flags.length) complete = false;
+    minutes += interval.grossMinutes;
+  }
+  const unpaid = shifts[0]?.unpaid_break_minutes ?? defaultBreak;
+  if (unpaid > 0 && minutes > unpaid) minutes -= unpaid;
+  return {
+    hoursDecimal: Number((minutes / 60).toFixed(2)),
+    formatted: Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm' + (complete ? '' : ' · Open'),
+    isComplete: complete,
   };
 }
 

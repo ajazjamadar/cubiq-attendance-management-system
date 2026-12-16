@@ -4,6 +4,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { SiteLocation, AttendanceRecord } from '@/types';
 import { calculateHoursWorked } from '@/lib/attendance-utils';
+import CheckoutButton from '@/components/CheckoutButton';
+import { isOpenShift } from '@/lib/shifts';
 import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
 import StatusBadge from '@/components/ui/StatusBadge';
@@ -19,6 +21,7 @@ import {
 } from 'lucide-react';
 
 interface Props {
+  locations: SiteLocation[];
   assignedLocation: SiteLocation | null;
   attendanceRecords: AttendanceRecord[];
 }
@@ -27,6 +30,7 @@ const PAGE_SIZE = 12;
 
 export default function SupervisorHistoryClient({
   assignedLocation,
+  locations,
   attendanceRecords,
 }: Props) {
   const [dateFilter, setDateFilter] = useState('');
@@ -39,11 +43,11 @@ export default function SupervisorHistoryClient({
   }, [dateFilter, statusFilter, searchTerm]);
 
   const filtered = useMemo(() => {
-    return attendanceRecords.filter((rec) => {
+    return [...attendanceRecords].sort((a,b) => b.date.localeCompare(a.date) || b.check_in.localeCompare(a.check_in)).filter((rec) => {
       if (dateFilter && rec.date !== dateFilter) return false;
       if (statusFilter !== 'ALL') {
         if (statusFilter === 'OPEN') {
-          if (rec.check_out && rec.check_out !== '-') return false;
+          if (!isOpenShift(rec)) return false;
         } else if (rec.status !== statusFilter) {
           return false;
         }
@@ -214,7 +218,8 @@ export default function SupervisorHistoryClient({
               ) : (
                 paginated.map((rec) => {
                   const hrs = calculateHoursWorked(rec.check_in, rec.check_out);
-                  const openShift = !rec.check_out || rec.check_out === '-';
+                  const openShift = isOpenShift(rec);
+                  const site = locations.find(site => site.location_name === rec.location_name) || assignedLocation;
                   return (
                     <tr
                       key={rec.attendance_id}
@@ -227,6 +232,11 @@ export default function SupervisorHistoryClient({
                         <div className="text-xs font-mono text-storm-600 dark:text-[#A3AAB7] mt-0.5">
                           {rec.employee_id} • {rec.date}
                         </div>
+                        {openShift && site && (
+                          <div className="mt-2">
+                            <CheckoutButton record={rec} timezone={site.timezone} locationId={site.location_id} />
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-4 text-xs text-storm-700 dark:text-[#C5CBD6]">
                         {rec.location_name || assignedLocation?.location_name || '-'}
@@ -244,7 +254,7 @@ export default function SupervisorHistoryClient({
                         {hrs.formatted}
                       </td>
                       <td className="px-5 py-4 text-right whitespace-nowrap">
-                        <StatusBadge status={openShift && rec.status === 'CHECKED_IN' ? 'OPEN' : rec.status} />
+                        <StatusBadge status={openShift ? 'OPEN' : rec.status === 'CHECKED_IN' ? 'PRESENT' : rec.status} />
                       </td>
                     </tr>
                   );

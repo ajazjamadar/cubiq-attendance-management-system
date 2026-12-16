@@ -1,3 +1,4 @@
+import { validateCheckout, validateShift } from './shifts';
 import {
   User,
   SiteLocation,
@@ -656,6 +657,7 @@ export async function recordEmployeeCheckIn(record: AttendanceRecord): Promise<v
     return;
   }
   if (mode === 'google_sheets') {
+    validateShift(record, await getAttendanceRecords(record.date));
     await initializeSpreadsheetTabs();
     await appendTabRow(TABS.ATTENDANCE, [
       record.attendance_id,
@@ -684,17 +686,20 @@ export async function recordEmployeeCheckOut(
     return;
   }
   if (mode === 'google_sheets') {
+    const shifts = await getAttendanceRecords();
+    validateCheckout(shifts.find(r => r.attendance_id === attendanceId), checkOutTime, shifts);
     const rows = await readTabRows(TABS.ATTENDANCE);
     for (let i = 0; i < rows.length; i++) {
       if (rows[i][0] === attendanceId) {
         const rowNumber = i + 2;
         const updated = [...rows[i]];
         updated[5] = checkOutTime;
+        if (updated[8] === 'CHECKED_IN') updated[8] = 'PRESENT';
         await updateTabRow(TABS.ATTENDANCE, rowNumber, updated);
         return;
       }
     }
-    return;
+    throw new Error('Attendance record was not found.');
   }
   await fileRecordEmployeeCheckOut(attendanceId, checkOutTime);
 }
@@ -708,6 +713,10 @@ export async function updateAttendanceRecord(
     return;
   }
   if (mode === 'google_sheets') {
+    const shifts = await getAttendanceRecords();
+    const current = shifts.find(r => r.attendance_id === record.attendance_id);
+    if (!current) throw new Error('Attendance record was not found.');
+    validateShift({ ...current, ...record }, shifts);
     const rows = await readTabRows(TABS.ATTENDANCE);
     for (let i = 0; i < rows.length; i++) {
       if (rows[i][0] === record.attendance_id) {
@@ -788,6 +797,7 @@ export async function recordSupervisorCheckIn(
     return;
   }
   if (mode === 'google_sheets') {
+    validateShift(record, await getSupervisorAttendanceRecords(record.date));
     await initializeSpreadsheetTabs();
     await appendTabRow(TABS.SUPERVISOR_ATTENDANCE, [
       record.attendance_id,
@@ -815,6 +825,8 @@ export async function recordSupervisorCheckOut(
     return;
   }
   if (mode === 'google_sheets') {
+    const shifts = await getSupervisorAttendanceRecords();
+    validateCheckout(shifts.find(r => r.attendance_id === attendanceId), checkOutTime, shifts);
     const rows = await readTabRows(TABS.SUPERVISOR_ATTENDANCE);
     for (let i = 0; i < rows.length; i++) {
       if (rows[i][0] === attendanceId) {
@@ -825,7 +837,7 @@ export async function recordSupervisorCheckOut(
         return;
       }
     }
-    return;
+    throw new Error('Attendance record was not found.');
   }
   await fileRecordSupervisorCheckOut(attendanceId, checkOutTime);
 }
@@ -839,6 +851,10 @@ export async function updateSupervisorAttendanceRecord(
     return;
   }
   if (mode === 'google_sheets') {
+    const shifts = await getSupervisorAttendanceRecords();
+    const current = shifts.find(r => r.attendance_id === record.attendance_id);
+    if (!current) throw new Error('Attendance record was not found.');
+    validateShift({ ...current, ...record }, shifts);
     const rows = await readTabRows(TABS.SUPERVISOR_ATTENDANCE);
     for (let i = 0; i < rows.length; i++) {
       if (rows[i][0] === record.attendance_id) {

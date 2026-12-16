@@ -45,19 +45,22 @@ export function PublicHeader({ current, workspaceHref }: {
   );
 }
 
-export function PublicFooter() {
+export function PublicFooter({ home = false }: { home?: boolean }) {
   return (
-    <footer className="site-footer">
-      <div className="site-width">
-        <InstallAppButton footer />
-      </div>
+    <footer className={home ? 'site-footer home-footer' : 'site-footer'}>
+      {!home && <div className="site-width"><InstallAppButton footer /></div>}
       <div className="site-width site-footer-inner">
-        <Link href="/" className="site-brand" aria-label="CUBIQ OPS home">
-          <BrandMark size={26} />
-          <span>CUBIQ<span className="site-brand-muted"> OPS</span></span>
-        </Link>
+        <div>
+          <Link href="/" className="site-brand" aria-label="CUBIQ OPS home">
+            <BrandMark size={home ? 34 : 26} />
+            <span>CUBIQ<span className="site-brand-muted"> OPS</span></span>
+          </Link>
+          {home && <p>Attendance and payroll for the teams behind CUBIQ’s office interiors and modular furniture.</p>}
+        </div>
         <nav aria-label="Footer navigation">
+          {home && navigation.slice(0, 3).map(item => <Link key={item.href} href={item.href}>{item.label}</Link>)}
           <Link href="/about">About</Link>
+          {home && <Link href="#faq">FAQ</Link>}
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
         </nav>

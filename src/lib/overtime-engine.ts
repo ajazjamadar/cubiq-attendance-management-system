@@ -9,6 +9,8 @@ import {
   SiteLocation,
 } from '@/types';
 
+import { workedPeriods } from './shifts';
+
 export type OvertimeFlag =
   | 'MISSING_PUNCH'
   | 'REVERSED_TIMESTAMPS'
@@ -345,6 +347,7 @@ export function resolveHourlyOvertimeRate(params: {
  */
 export function evaluateAttendanceOvertime(params: {
   record?: AttendanceRecord;
+  shifts?: AttendanceRecord[];
   overtimeRequest?: OvertimeRequest;
   employee: Employee;
   location?: SiteLocation;
@@ -385,7 +388,8 @@ export function evaluateAttendanceOvertime(params: {
 
   // Interval calculation from punch record (or fallback to request interval when standalone request)
   const checkIn = record?.check_in || overtimeRequest?.interval_start || '';
-  const checkOut = record?.check_out ?? overtimeRequest?.interval_end ?? '-';
+  const shifts = workedPeriods(params.shifts ?? []);
+  const checkOut = shifts[shifts.length - 1]?.check_out ?? record?.check_out ?? overtimeRequest?.interval_end ?? '-';
   const isOvernightFlag = Boolean(record?.is_overnight || overtimeRequest?.is_overnight);
 
   let grossWorkedMinutes = 0;
@@ -393,6 +397,16 @@ export function evaluateAttendanceOvertime(params: {
 
   if (record && record.status === 'ABSENT') {
     grossWorkedMinutes = 0;
+  } else if (shifts.length > 1) {
+    for (const shift of shifts) {
+      const interval = evaluateIntervalMinutes({
+        workDate, checkIn: shift.check_in, checkOut: shift.check_out,
+        checkOutDate: shift.check_out_date, isOvernight: shift.is_overnight,
+      });
+      grossWorkedMinutes += interval.grossMinutes;
+      isOvernight ||= interval.isOvernightResolved;
+      for (const flag of interval.flags) if (!flags.includes(flag)) flags.push(flag);
+    }
   } else if (checkIn) {
     const interval = evaluateIntervalMinutes({
       workDate,
@@ -464,14 +478,12 @@ export function evaluateAttendanceOvertime(params: {
     } else if (policy.mode === 'BEYOND_SCHEDULE') {
       suggestedRawMinutes = Math.max(0, netWorkedMinutes - regularScheduledMinutes);
     } else if (policy.mode === 'OUTSIDE_WINDOW') {
-      suggestedRawMinutes = computeOutsideWindowMinutes({
-        workDate,
-        checkIn,
-        checkOut,
-        isOvernight,
-        shiftStart,
-        shiftEnd,
-      });
+      suggestedRawMinutes = shifts.length > 1
+        ? shifts.reduce((total, shift) => total + computeOutsideWindowMinutes({
+            workDate, checkIn: shift.check_in, checkOut: shift.check_out,
+            isOvernight: Boolean(shift.is_overnight), shiftStart, shiftEnd,
+          }), 0)
+        : computeOutsideWindowMinutes({ workDate, checkIn, checkOut, isOvernight, shiftStart, shiftEnd });
     } else if (policy.mode === 'SEPARATE_EXTRA') {
       suggestedRawMinutes = 0; // Only explicit separate OT requests apply
     }
@@ -667,10 +679,11 @@ export function detectOvertimeOverlap(params: {
   if (params.intervalStart && params.intervalEnd) {
     const reqStart = parseTimeToSeconds(params.intervalStart);
     const reqEnd = parseTimeToSeconds(params.intervalEnd);
-    const dayRecord = params.existingRecords.find(
+    const dayRecords = params.existingRecords.filter(
       (a) => a.employee_id === params.employeeId && a.date === params.workDate && a.status !== 'ABSENT'
     );
-    if (reqStart !== null && reqEnd !== null && dayRecord) {
+    for (const dayRecord of dayRecords) {
+      if (reqStart === null || reqEnd === null) break;
       const punchStart = parseTimeToSeconds(dayRecord.check_in);
       const punchEnd = parseTimeToSeconds(dayRecord.check_out);
       if (punchStart !== null && punchEnd !== null) {

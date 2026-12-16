@@ -94,20 +94,24 @@ export default function OvertimeReviewQueue({
   const queueRows = useMemo<QueueRow[]>(() => {
     const items: QueueRow[] = [];
     const coveredEmpDate = new Set<string>();
+    const shiftsByDay = new Map<string, AttendanceRecord[]>();
+    for (const rec of attendanceRecords) {
+      if (rec.status === 'ABSENT') continue;
+      const key = rec.employee_id + ':' + rec.date;
+      if (!shiftsByDay.has(key)) shiftsByDay.set(key, []);
+      shiftsByDay.get(key)!.push(rec);
+    }
+    shiftsByDay.forEach(day => day.sort((a, b) => a.check_in.localeCompare(b.check_in)));
 
     // 1. All persisted OT requests
     requests.forEach((req) => {
       coveredEmpDate.add(`${req.employee_id}:${req.work_date}`);
       const emp = employees.find((e) => e.employee_id === req.employee_id);
       const loc = locations.find((l) => l.location_id === req.location_id);
-      const att = attendanceRecords.find(
-        (r) =>
-          (req.attendance_id && r.attendance_id === req.attendance_id) ||
-          (r.employee_id === req.employee_id && r.date === req.work_date)
-      );
+      const shifts = shiftsByDay.get(req.employee_id + ':' + req.work_date) || [];
       const evalRes = emp
         ? evaluateAttendanceOvertime({
-            record: att,
+            record: shifts[0], shifts,
             overtimeRequest: req,
             employee: emp,
             location: loc,
@@ -141,7 +145,8 @@ export default function OvertimeReviewQueue({
     });
 
     // 2. Auto-suggested pending OT from attendance records that have > 0 suggested OT and no saved request yet
-    attendanceRecords.forEach((rec) => {
+    shiftsByDay.forEach(shifts => {
+      const rec = shifts[0];
       if (coveredEmpDate.has(`${rec.employee_id}:${rec.date}`)) return;
       const emp = employees.find((e) => e.employee_id === rec.employee_id);
       if (!emp) return;
@@ -149,7 +154,7 @@ export default function OvertimeReviewQueue({
         (l) => l.location_id === emp.location_id || l.location_name === rec.location_name
       );
       const evalRes = evaluateAttendanceOvertime({
-        record: rec,
+        record: rec, shifts,
         employee: emp,
         location: loc,
         policies,
@@ -173,7 +178,7 @@ export default function OvertimeReviewQueue({
         payableMinutes: evalRes.payableMinutes,
         appliedRateInr: evalRes.appliedHourlyRateInr,
         status: evalRes.reviewStatus === 'AUTO_APPROVED' ? 'APPROVED' : 'PENDING',
-        reason: `Auto-detected beyond shift (${rec.check_in}–${rec.check_out})`,
+        reason: 'Auto-detected beyond shift (' + shifts.map(shift => shift.check_in + '–' + shift.check_out).join(', ') + ')',
         ruleApplied: evalRes.ruleApplied,
       });
     });

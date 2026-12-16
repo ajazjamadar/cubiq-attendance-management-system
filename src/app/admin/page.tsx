@@ -16,7 +16,7 @@ export const revalidate = 0;
 
 export default async function AdminDashboardPage() {
   await requireWorkspacePage('admin');
-  const today = new Date().toISOString().split('T')[0];
+  const today = getDateInTimeZone();
 
   const [locations, users, employees, attendanceRecords, supervisorAttendance, fieldReports] =
     await Promise.all([

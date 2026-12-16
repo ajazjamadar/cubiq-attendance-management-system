@@ -1,3 +1,4 @@
+import { getDateInTimeZone } from '@/lib/date-utils';
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
@@ -24,7 +25,7 @@ export default async function AdministratorPage() {
     redirect('/administrator-login');
   }
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = getDateInTimeZone();
 
   const [
     users,

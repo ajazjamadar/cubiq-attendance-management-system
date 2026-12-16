@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { verifyIncomingApiKey } from '@/lib/api-keys';
@@ -102,7 +103,7 @@ export async function POST(request: Request) {
     );
 
     const record: AttendanceRecord = {
-      attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+      attendance_id: `ATT-${randomUUID()}`,
       employee_id: emp.employee_id,
       name: emp.name,
       date,

@@ -1,3 +1,4 @@
+import { getDateInTimeZone } from './date-utils';
 import bcrypt from 'bcryptjs';
 import {
   User,
@@ -28,7 +29,7 @@ export async function getSeedData(): Promise<{
   }
 
   const supervisorPasswordHash = await bcrypt.hash(password, SALT);
-  const today = new Date().toISOString().split('T')[0];
+  const today = getDateInTimeZone();
   const users: User[] = [
     {
       user_id: 'USR-SUP-1',

@@ -1,3 +1,4 @@
+import { validateCheckout, validateShift } from './shifts';
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
@@ -314,6 +315,7 @@ export async function fileGetAttendanceRecords(date?: string): Promise<Attendanc
 export async function fileRecordEmployeeCheckIn(record: AttendanceRecord): Promise<void> {
   await ensureFileInitialized();
   const db = readData();
+  validateShift(record, db.attendance);
   db.attendance.push(record);
   saveData(db);
 }
@@ -325,8 +327,10 @@ export async function fileRecordEmployeeCheckOut(
   await ensureFileInitialized();
   const db = readData();
   const rec = db.attendance.find((r) => r.attendance_id === attendanceId);
+  validateCheckout(rec, checkOutTime, db.attendance);
   if (rec) {
     rec.check_out = checkOutTime;
+    if (rec.status === 'CHECKED_IN') rec.status = 'PRESENT';
     saveData(db);
   }
 }
@@ -336,7 +340,9 @@ export async function fileUpdateAttendanceRecord(record: Partial<AttendanceRecor
   const db = readData();
   const idx = db.attendance.findIndex((r) => r.attendance_id === record.attendance_id);
   if (idx !== -1) {
-    db.attendance[idx] = { ...db.attendance[idx], ...record };
+    const next = { ...db.attendance[idx], ...record };
+    validateShift(next, db.attendance);
+    db.attendance[idx] = next;
     saveData(db);
   }
 }
@@ -368,6 +374,7 @@ export async function fileRecordSupervisorCheckIn(
 ): Promise<void> {
   await ensureFileInitialized();
   const db = readData();
+  validateShift(record, db.supervisorAttendance);
   db.supervisorAttendance.push(record);
   saveData(db);
 }
@@ -379,6 +386,7 @@ export async function fileRecordSupervisorCheckOut(
   await ensureFileInitialized();
   const db = readData();
   const rec = db.supervisorAttendance.find((r) => r.attendance_id === attendanceId);
+  validateCheckout(rec, checkOutTime, db.supervisorAttendance);
   if (rec) {
     rec.check_out = checkOutTime;
     saveData(db);
@@ -392,7 +400,9 @@ export async function fileUpdateSupervisorAttendanceRecord(
   const db = readData();
   const idx = db.supervisorAttendance.findIndex((r) => r.attendance_id === record.attendance_id);
   if (idx !== -1) {
-    db.supervisorAttendance[idx] = { ...db.supervisorAttendance[idx], ...record };
+    const next = { ...db.supervisorAttendance[idx], ...record };
+    validateShift(next, db.supervisorAttendance);
+    db.supervisorAttendance[idx] = next;
     saveData(db);
   }
 }

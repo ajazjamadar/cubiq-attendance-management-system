@@ -7,7 +7,7 @@ import {
   OvertimeRequest,
   OvertimeRateLine,
 } from '@/types';
-import { calculateHoursWorked, classifyShiftType } from './attendance-utils';
+import { dailyHours, classifyShiftType } from './attendance-utils';
 import {
   DEFAULT_BASELINE_POLICY,
   evaluateAttendanceOvertime,
@@ -82,25 +82,18 @@ export function calculateEmployeePayroll(
   let fullDays = 0;
   let halfDays = 0;
 
-  const daysMap = new Map<string, { hours: number; isComplete: boolean; record: AttendanceRecord }>();
-
+  const daysMap = new Map<string, AttendanceRecord[]>();
   for (const rec of records) {
-    if (rec.status === 'ABSENT') continue;
-    const { hoursDecimal, isComplete } = calculateHoursWorked(rec.check_in, rec.check_out, {
-      workDate: rec.date,
-      checkOutDate: rec.check_out_date,
-      isOvernight: rec.is_overnight,
-      unpaidBreakMinutes: rec.unpaid_break_minutes ?? defaultBreak,
-    });
-    const existing = daysMap.get(rec.date);
-    if (!existing || hoursDecimal > existing.hours) {
-      daysMap.set(rec.date, { hours: hoursDecimal, isComplete, record: rec });
-    }
+    if (rec.status === 'ABSENT' || rec.employee_id !== employee.employee_id) continue;
+    if (!daysMap.has(rec.date)) daysMap.set(rec.date, []);
+    daysMap.get(rec.date)!.push(rec);
   }
 
-  daysMap.forEach((dayData) => {
-    totalHours += dayData.hours;
-    const shift = classifyShiftType(dayData.hours, dayData.isComplete, fullDayHours, halfDayHours);
+  daysMap.forEach(shifts => {
+    shifts.sort((a, b) => a.check_in.localeCompare(b.check_in));
+    const day = dailyHours(shifts, defaultBreak);
+    totalHours += day.hoursDecimal;
+    const shift = classifyShiftType(day.hoursDecimal, day.isComplete, fullDayHours, halfDayHours);
     if (shift === 'FULL_DAY') {
       fullDays += 1;
     } else if (shift === 'HALF_DAY') {
@@ -136,13 +129,14 @@ export function calculateEmployeePayroll(
   const datesCovered = new Set<string>();
   const dailyBreakdowns = [];
 
-  for (const [dateStr, dayObj] of Array.from(daysMap.entries())) {
+  for (const [dateStr, shifts] of Array.from(daysMap.entries())) {
     datesCovered.add(dateStr);
     const reqForDate = empRequests.find((r) => r.work_date === dateStr && r.status !== 'REJECTED')
       || empRequests.find((r) => r.work_date === dateStr);
     dailyBreakdowns.push(
       evaluateAttendanceOvertime({
-        record: dayObj.record,
+        record: shifts[0],
+        shifts,
         overtimeRequest: reqForDate,
         employee,
         location: siteLocation,

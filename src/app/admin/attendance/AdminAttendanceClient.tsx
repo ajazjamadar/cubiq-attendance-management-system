@@ -29,6 +29,9 @@ import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
 import StatusBadge from '@/components/ui/StatusBadge';
 import FeedbackBanner from '@/components/ui/FeedbackBanner';
+import CheckoutButton from '@/components/CheckoutButton';
+import { isOpenShift, type Shift } from '@/lib/shifts';
+import { getDateInTimeZone, getTimeInTimeZone } from '@/lib/date-utils';
 import MonthlyAttendanceSheet from '@/components/MonthlyAttendanceSheet';
 import OvertimeReviewQueue from '@/components/OvertimeReviewQueue';
 import {
@@ -89,6 +92,8 @@ export default function AdminAttendanceClient({
   const [supRecords, setSupRecords] = useState<SupervisorAttendanceRecord[]>(
     initialSupervisorAttendance
   );
+  useEffect(() => setEmpRecords(initialEmployeeAttendance), [initialEmployeeAttendance]);
+  useEffect(() => setSupRecords(initialSupervisorAttendance), [initialSupervisorAttendance]);
   const [overtimeRequests, setOvertimeRequests] = useState<OvertimeRequest[]>(
     initialOvertimeRequests
   );
@@ -104,6 +109,7 @@ export default function AdminAttendanceClient({
   const [locationFilter, setLocationFilter] = useState(initialLocation);
   const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [page, setPage] = useState(1);
+  const [savedId, setSavedId] = useState<string>();
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
 
@@ -112,9 +118,9 @@ export default function AdminAttendanceClient({
   const [targetType, setTargetType] = useState<'EMPLOYEE' | 'SUPERVISOR'>('EMPLOYEE');
   const [targetId, setTargetId] = useState(employees[0]?.employee_id || '');
   const [locationId, setLocationId] = useState(locations[0]?.location_id || '');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => getDateInTimeZone());
   const [checkIn, setCheckIn] = useState('09:00');
-  const [checkOut, setCheckOut] = useState('18:00');
+  const [checkOut, setCheckOut] = useState('');
   const [status, setStatus] = useState<AttendanceStatus>('PRESENT');
   const [notes, setNotes] = useState('');
 
@@ -182,11 +188,15 @@ export default function AdminAttendanceClient({
     const emp = employeeByIdMap.get(rec.employee_id);
     if (!emp) return null;
     const loc = locationByIdMap.get(emp.location_id);
+    const shifts = empRecords
+      .filter(r => r.employee_id === rec.employee_id && r.date === rec.date && r.status !== 'ABSENT')
+      .sort((a, b) => a.check_in.localeCompare(b.check_in));
+    if (shifts.length && rec !== shifts[shifts.length - 1]) return null;
     const req =
       otRequestMap.get(`ATT:${rec.attendance_id}`) ||
       otRequestMap.get(`ED:${rec.employee_id}_${rec.date}`);
     return evaluateAttendanceOvertime({
-      record: rec,
+      record: shifts[0] || rec, shifts,
       overtimeRequest: req,
       employee: emp,
       location: loc,
@@ -197,7 +207,7 @@ export default function AdminAttendanceClient({
   };
 
   const filteredEmp = useMemo(() => {
-    return empRecords.filter((r) => {
+    return [...empRecords].sort((a,b) => b.date.localeCompare(a.date) || b.check_in.localeCompare(a.check_in)).filter((r) => {
       if (dateFilter && r.date !== dateFilter) return false;
       if (locationFilter !== 'ALL') {
         const mappedLocId = empLocMap.get(r.employee_id);
@@ -208,7 +218,7 @@ export default function AdminAttendanceClient({
       }
       if (statusFilter !== 'ALL') {
         if (statusFilter === 'OPEN') {
-          if (r.check_out && r.check_out !== '-') return false;
+          if (!isOpenShift(r)) return false;
         } else if (r.status !== statusFilter) {
           return false;
         }
@@ -224,7 +234,7 @@ export default function AdminAttendanceClient({
   }, [empRecords, search, dateFilter, locationFilter, statusFilter, empLocMap, locNameByIdMap]);
 
   const filteredSup = useMemo(() => {
-    return supRecords.filter((r) => {
+    return [...supRecords].sort((a,b) => b.date.localeCompare(a.date) || b.check_in.localeCompare(a.check_in)).filter((r) => {
       if (dateFilter && r.date !== dateFilter) return false;
       if (locationFilter !== 'ALL') {
         const targetLocName = locNameByIdMap.get(locationFilter);
@@ -233,7 +243,7 @@ export default function AdminAttendanceClient({
           return false;
         }
       }
-      if (statusFilter === 'OPEN' && r.check_out && r.check_out !== '-') return false;
+      if (statusFilter === 'OPEN' && !isOpenShift(r)) return false;
       if (!search.trim()) return true;
       const q = search.toLowerCase();
       return (
@@ -244,10 +254,41 @@ export default function AdminAttendanceClient({
     });
   }, [supRecords, search, dateFilter, locationFilter, statusFilter, locNameByIdMap, locations]);
 
+  function checkout(record: Shift) {
+    const site = locations.find(loc => loc.location_name === record.location_name);
+    return (
+      <div className="mt-2">
+        <CheckoutButton record={record} timezone={site?.timezone} bypassGeofence
+          onComplete={time => {
+            if ('employee_id' in record) {
+              setEmpRecords(prev => prev.map(r => r.attendance_id === record.attendance_id ? { ...r, check_out: time, status: r.status === 'CHECKED_IN' ? 'PRESENT' : r.status } : r));
+            } else {
+              setSupRecords(prev => prev.map(r => r.attendance_id === record.attendance_id ? { ...r, check_out: time } : r));
+            }
+            setFeedback({ type: 'success', msg: record.name + ' checked out at ' + time });
+          }} />
+      </div>
+    );
+  }
+
   const activeList = activeTab === 'EMPLOYEE' ? filteredEmp : filteredSup;
   const totalPages = Math.max(1, Math.ceil(activeList.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const paginatedStart = (currentPage - 1) * PAGE_SIZE;
+
+  // A backdated check-in can land beyond the first page of the sorted log.
+  useEffect(() => {
+    if (!savedId) return;
+    const index = activeList.findIndex(record => record.attendance_id === savedId);
+    if (index < 0) return;
+    const targetPage = Math.floor(index / PAGE_SIZE) + 1;
+    if (targetPage !== currentPage) {
+      setPage(targetPage);
+      return;
+    }
+    document.getElementById('shift-' + savedId)?.scrollIntoView({ block: 'center' });
+    setSavedId(undefined);
+  }, [savedId, activeList, currentPage]);
 
   const paginatedEmp =
     activeTab === 'EMPLOYEE' ? filteredEmp.slice(paginatedStart, paginatedStart + PAGE_SIZE) : [];
@@ -271,17 +312,14 @@ export default function AdminAttendanceClient({
 
   const openAddModal = (type: 'EMPLOYEE' | 'SUPERVISOR') => {
     setTargetType(type);
-    setTargetId(
-      type === 'EMPLOYEE' ? employees[0]?.employee_id || '' : supervisors[0]?.user_id || ''
-    );
-    const defaultLoc =
-      locationFilter !== 'ALL'
-        ? locations.find((l) => l.location_id === locationFilter) || locations[0]
-        : locations[0];
+    const worker = employees.find(e => e.location_id === locationFilter) || employees[0];
+    setTargetId(type === 'EMPLOYEE' ? worker?.employee_id || '' : supervisors[0]?.user_id || '');
+    const defaultLoc = locationByIdMap.get(type === 'EMPLOYEE' ? worker?.location_id : locationFilter) || locations[0];
     setLocationId(defaultLoc?.location_id || '');
-    setDate(dateFilter || new Date().toISOString().split('T')[0]);
-    setCheckIn(defaultLoc?.shift_start || '09:00');
-    setCheckOut(defaultLoc?.shift_end || '18:00');
+    const today = getDateInTimeZone(defaultLoc?.timezone);
+    setDate(dateFilter || today);
+    setCheckIn(dateFilter && dateFilter !== today ? defaultLoc?.shift_start || '09:00' : getTimeInTimeZone(defaultLoc?.timezone));
+    setCheckOut('');
     setStatus('PRESENT');
     setNotes('');
     setModalError(null);
@@ -397,6 +435,14 @@ export default function AdminAttendanceClient({
       setSupRecords([res.supervisorRecord, ...supRecords]);
     }
 
+    setViewMode('LOGS');
+    setActiveTab(targetType);
+    setSavedId(res.employeeRecord?.attendance_id ?? res.supervisorRecord?.attendance_id);
+    setDateFilter(date);
+    setLocationFilter(locationId);
+    setSearch('');
+    setStatusFilter('ALL');
+    setPage(1);
     setFeedback({ type: 'success', msg: 'Attendance record saved.' });
     setTimeout(() => setFeedback(null), 4000);
     setIsAddOpen(false);
@@ -500,7 +546,7 @@ export default function AdminAttendanceClient({
       {/* 1. Page Header & Primary Action */}
       <PageHeader
         title="Attendance"
-        description="Review check-ins, inspect calculated overtime breakdowns, manage OT approvals, or enter the 31-day monthly sheet."
+        description="Check out workers and supervisors, review overtime or update the monthly sheet."
         actions={
           <>
             <button
@@ -544,6 +590,15 @@ export default function AdminAttendanceClient({
               <Plus className="w-4 h-4" />
               <span>Add Attendance</span>
             </button>
+            {viewMode === 'LOGS' && (
+              <button type="button" className="btn-secondary" aria-pressed={statusFilter === 'OPEN'}
+                onClick={() => {
+                  setStatusFilter(statusFilter === 'OPEN' ? 'ALL' : 'OPEN');
+                  document.getElementById('attendance-log')?.scrollIntoView({ block: 'start' });
+                }}>
+                <Clock size={16} /> {statusFilter === 'OPEN' ? 'Show all shifts' : 'Awaiting check-out'}
+              </button>
+            )}
           </>
         }
       />
@@ -701,7 +756,7 @@ export default function AdminAttendanceClient({
       </FilterBar>
 
       {/* 3. Attendance Table */}
-      <div className="glass-panel rounded-2xl overflow-hidden">
+      <div id="attendance-log" className="glass-panel rounded-2xl overflow-hidden scroll-mt-24">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
@@ -727,7 +782,7 @@ export default function AdminAttendanceClient({
                 ) : (
                   paginatedEmp.map((rec) => {
                     const hrs = calculateHoursWorked(rec.check_in, rec.check_out);
-                    const hasOpenCheckout = !rec.check_out || rec.check_out === '-';
+                    const hasOpenCheckout = isOpenShift(rec);
                     const otEval = evaluateRowOt(rec);
                     const displayOtMins = otEval
                       ? otEval.payableMinutes || otEval.suggestedRoundedMinutes
@@ -735,6 +790,7 @@ export default function AdminAttendanceClient({
                     return (
                       <tr
                         key={rec.attendance_id}
+                        id={'shift-' + rec.attendance_id}
                         className="hover:bg-storm-50 dark:hover:bg-white/[0.03] transition"
                       >
                         <td className="px-5 py-4">
@@ -744,6 +800,7 @@ export default function AdminAttendanceClient({
                           <div className="text-xs text-storm-600 dark:text-[#A3AAB7] font-mono mt-0.5">
                             {rec.employee_id} • {rec.date}
                           </div>
+                          {hasOpenCheckout && checkout(rec)}
                           {rec.notes && (
                             <div className="text-xs text-storm-600 dark:text-[#A3AAB7] mt-0.5">
                               {rec.notes}
@@ -795,7 +852,7 @@ export default function AdminAttendanceClient({
                         </td>
                         <td className="px-4 py-4 whitespace-nowrap">
                           <StatusBadge
-                            status={hasOpenCheckout && rec.status === 'CHECKED_IN' ? 'OPEN' : rec.status}
+                            status={hasOpenCheckout ? 'OPEN' : rec.status === 'CHECKED_IN' ? 'PRESENT' : rec.status}
                           />
                         </td>
                         <td className="px-5 py-4 text-right whitespace-nowrap">
@@ -844,10 +901,11 @@ export default function AdminAttendanceClient({
               ) : (
                 paginatedSup.map((rec) => {
                   const hrs = calculateHoursWorked(rec.check_in, rec.check_out);
-                  const hasOpenCheckout = !rec.check_out || rec.check_out === '-';
+                  const hasOpenCheckout = isOpenShift(rec);
                   return (
                     <tr
                       key={rec.attendance_id}
+                        id={'shift-' + rec.attendance_id}
                       className="hover:bg-storm-50 dark:hover:bg-white/[0.03] transition"
                     >
                       <td className="px-5 py-4">
@@ -857,6 +915,7 @@ export default function AdminAttendanceClient({
                         <div className="text-xs text-storm-600 dark:text-[#A3AAB7] font-mono mt-0.5">
                           {rec.supervisor_id} • {rec.date}
                         </div>
+                          {hasOpenCheckout && checkout(rec)}
                       </td>
                       <td className="px-4 py-4 text-xs font-medium text-storm-700 dark:text-[#C5CBD6]">
                         {rec.location_name || 'Unassigned'}
@@ -965,7 +1024,7 @@ export default function AdminAttendanceClient({
           role="dialog"
           aria-modal="true"
         >
-          <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
+          <div className="glass-modal rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <h2 className="font-bold text-storm-900 dark:text-[#F4F5F7] text-base">
                 Add {targetType === 'EMPLOYEE' ? 'Worker' : 'Supervisor'} Attendance
@@ -990,7 +1049,11 @@ export default function AdminAttendanceClient({
                 <select
                   required
                   value={targetId}
-                  onChange={(e) => setTargetId(e.target.value)}
+                  onChange={(e) => {
+                    setTargetId(e.target.value);
+                    const siteId = targetType === 'EMPLOYEE' && empLocMap.get(e.target.value);
+                    if (siteId) setLocationId(siteId);
+                  }}
                   className="control-input w-full"
                 >
                   {targetType === 'EMPLOYEE'
@@ -1062,6 +1125,7 @@ export default function AdminAttendanceClient({
                     onChange={(e) => setCheckOut(e.target.value)}
                     className="control-input w-full font-mono text-xs"
                   />
+                  <p className="text-xs mt-1 text-[var(--muted)]">Leave blank to keep the shift open.</p>
                 </div>
               </div>
 
@@ -1242,7 +1306,7 @@ export default function AdminAttendanceClient({
           role="dialog"
           aria-modal="true"
         >
-          <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
+          <div className="glass-modal rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <div>
                 <h2 className="font-bold text-storm-900 dark:text-[#F4F5F7] text-base">

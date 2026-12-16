@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import CheckoutButton from '@/components/CheckoutButton';
+import { isOpenShift, latestShift } from '@/lib/shifts';
+import { getDateInTimeZone } from '@/lib/date-utils';
 import dynamic from 'next/dynamic';
 import {
   AuthSession,
@@ -14,9 +17,7 @@ import { calculateDistanceInMeters } from '@/lib/geo';
 import { evaluatePunctuality } from '@/lib/attendance-utils';
 import {
   markEmployeeCheckInAction,
-  markEmployeeCheckOutAction,
   markSupervisorCheckInAction,
-  markSupervisorCheckOutAction,
 } from '@/app/actions/attendance';
 import { submitOvertimeRequestAction } from '@/app/actions/overtime';
 import { formatMinutesAsHHMM } from '@/lib/overtime-engine';
@@ -35,12 +36,10 @@ import {
   UserCheck,
   Loader2,
   RefreshCw,
-  LogOut,
   LocateFixed,
   WifiOff,
   Search,
   X,
-  AlertTriangle,
   UserX,
   Map as MapIcon,
 } from 'lucide-react';
@@ -74,14 +73,14 @@ export default function SupervisorAttendanceClient({
   initialOtRequests,
 }: Props) {
   const [currentLocation, setCurrentLocation] = useState<SiteLocation | null>(activeLocation);
-  const [todayAttendance, setTodayAttendance] = useState<AttendanceRecord[]>(initialTodayAttendance);
-  const [supervisorAttendance, setSupervisorAttendance] = useState<SupervisorAttendanceRecord[]>(
-    initialSupervisorAttendance
-  );
+  const [todayAttendance, setTodayAttendance] = useState(initialTodayAttendance);
+  const [supervisorAttendance, setSupervisorAttendance] = useState(initialSupervisorAttendance);
+  useEffect(() => setTodayAttendance(initialTodayAttendance), [initialTodayAttendance]);
+  useEffect(() => setSupervisorAttendance(initialSupervisorAttendance), [initialSupervisorAttendance]);
   const [otRequests, setOtRequests] = useState<OvertimeRequest[]>(initialOtRequests);
   const [otModalOpen, setOtModalOpen] = useState(false);
   const [otEmployeeId, setOtEmployeeId] = useState(initialEmployees[0]?.employee_id || '');
-  const [otWorkDate, setOtWorkDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [otWorkDate, setOtWorkDate] = useState(() => getDateInTimeZone(activeLocation?.timezone));
   const [otIntervalStart, setOtIntervalStart] = useState('18:00');
   const [otIntervalEnd, setOtIntervalEnd] = useState('20:00');
   const [otIsOvernight, setOtIsOvernight] = useState(false);
@@ -106,7 +105,7 @@ export default function SupervisorAttendanceClient({
   const [isOnline, setIsOnline] = useState(true);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   const [employeeSearch, setEmployeeSearch] = useState('');
-  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<'ALL' | 'PRESENT' | 'PENDING'>('ALL');
+  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<'ALL' | 'PRESENT' | 'PENDING' | 'OPEN'>('ALL');
   const [useCustomTime, setUseCustomTime] = useState(false);
   const [customTime, setCustomTime] = useState('09:00');
   const [adminBypassGeofence, setAdminBypassGeofence] = useState(false);
@@ -187,14 +186,21 @@ export default function SupervisorAttendanceClient({
   };
 
   // Supervisor self clock in/out
-  const mySupervisorRecord = supervisorAttendance.find(
-    (s) => s.supervisor_id === session.user_id
-  );
-  const isSupervisorCheckedIn = !!mySupervisorRecord;
-  const isSupervisorCheckedOut =
-    isSupervisorCheckedIn &&
-    mySupervisorRecord.check_out &&
-    mySupervisorRecord.check_out !== '-';
+  const today = getDateInTimeZone(currentLocation?.timezone, currentTime ?? new Date());
+  const mySupervisorRecord = latestShift(supervisorAttendance.filter(
+    s => s.supervisor_id === session.user_id && s.date === today
+  ));
+  const myOpenShift = mySupervisorRecord && isOpenShift(mySupervisorRecord) ? mySupervisorRecord : undefined;
+  const shiftsByEmployee = useMemo(() => {
+    const shifts = new Map<string, AttendanceRecord[]>();
+    for (const rec of todayAttendance) {
+      if (rec.date !== today || rec.status === 'ABSENT') continue;
+      if (!shifts.has(rec.employee_id)) shifts.set(rec.employee_id, []);
+      shifts.get(rec.employee_id)!.push(rec);
+    }
+    shifts.forEach(list => list.sort((a, b) => a.check_in.localeCompare(b.check_in)));
+    return shifts;
+  }, [todayAttendance, today]);
 
   const handleSupervisorCheckIn = async () => {
     if (!currentLocation) {
@@ -228,7 +234,7 @@ export default function SupervisorAttendanceClient({
           details: res.details,
         });
       } else {
-        setSupervisorAttendance([res.record!, ...supervisorAttendance]);
+        setSupervisorAttendance(prev => [res.record!, ...prev.filter(r => r.attendance_id !== res.record!.attendance_id)]);
         setFeedback({ type: 'success', message: res.message });
       }
     } catch (err: unknown) {
@@ -237,33 +243,6 @@ export default function SupervisorAttendanceClient({
     } finally {
       setActionLoading(null);
     }
-  };
-
-  const handleSupervisorCheckOut = async () => {
-    if (!mySupervisorRecord) return;
-    setActionLoading('supervisor-out');
-    setFeedback(null);
-
-    const res = await markSupervisorCheckOutAction(
-      mySupervisorRecord.attendance_id,
-      useCustomTime ? customTime : undefined
-    );
-    if (res.success) {
-      const now = useCustomTime
-        ? customTime.length === 5
-          ? `${customTime}:00`
-          : customTime
-        : new Date().toTimeString().split(' ')[0];
-      setSupervisorAttendance(
-        supervisorAttendance.map((s) =>
-          s.attendance_id === mySupervisorRecord.attendance_id ? { ...s, check_out: now } : s
-        )
-      );
-      setFeedback({ type: 'success', message: res.message });
-    } else {
-      setFeedback({ type: 'error', message: res.message });
-    }
-    setActionLoading(null);
   };
 
   const handleEmployeeCheckIn = async (employee: Employee) => {
@@ -294,7 +273,8 @@ export default function SupervisorAttendanceClient({
           details: res.details,
         });
       } else {
-        setTodayAttendance([res.record!, ...todayAttendance]);
+        setTodayAttendance(prev => [res.record!, ...prev.filter(r => r.attendance_id !== res.record!.attendance_id)]);
+        setEmployeeStatusFilter('ALL');
         setFeedback({
           type: 'success',
           message: `${employee.name}: ${res.message}`,
@@ -308,45 +288,6 @@ export default function SupervisorAttendanceClient({
     }
   };
 
-  const handleEmployeeCheckOut = async (attendanceId: string, employeeName: string) => {
-    if (!currentLocation) return;
-    setActionLoading(attendanceId);
-    setFeedback(null);
-
-    const res = await markEmployeeCheckOutAction({
-      attendanceId,
-      locationId: currentLocation.location_id,
-      latitude: userCoords?.lat,
-      longitude: userCoords?.lng,
-      customTime: useCustomTime ? customTime : undefined,
-      bypassGeofence: isAdminOrHigher(session.role) && adminBypassGeofence,
-    });
-
-    if (!res.success) {
-      setFeedback({
-        type: 'error',
-        message: res.message,
-        details: res.details,
-      });
-    } else {
-      const now = useCustomTime
-        ? customTime.length === 5
-          ? `${customTime}:00`
-          : customTime
-        : new Date().toTimeString().split(' ')[0];
-      setTodayAttendance(
-        todayAttendance.map((rec) =>
-          rec.attendance_id === attendanceId ? { ...rec, check_out: now } : rec
-        )
-      );
-      setFeedback({
-        type: 'success',
-        message: `${employeeName}: ${res.message}`,
-      });
-    }
-    setActionLoading(null);
-  };
-
   const siteEmployees = useMemo(() => {
     const base = currentLocation
       ? initialEmployees.filter((emp) => emp.location_id === currentLocation.location_id)
@@ -354,75 +295,25 @@ export default function SupervisorAttendanceClient({
     return base.filter((e) => e.status !== 'INACTIVE');
   }, [currentLocation, initialEmployees]);
 
-  // Roster metrics & exceptions for current site
   const rosterSummary = useMemo(() => {
-    let checkedIn = 0;
-    let late = 0;
-    let missing = 0;
-    const exceptions: Array<{
-      employee: Employee;
-      record?: AttendanceRecord;
-      type: 'MISSING' | 'LATE' | 'OPEN';
-      label: string;
-    }> = [];
-
-    siteEmployees.forEach((emp) => {
-      const rec = todayAttendance.find((r) => r.employee_id === emp.employee_id);
-      if (!rec || rec.status === 'ABSENT') {
-        missing += 1;
-        exceptions.push({
-          employee: emp,
-          record: rec,
-          type: 'MISSING',
-          label: 'No check-in marked yet',
-        });
-        return;
-      }
-
-      checkedIn += 1;
-      const isLate =
-        rec.status === 'LATE' ||
-        evaluatePunctuality(
-          rec.check_in,
-          currentLocation?.shift_start || '09:00',
-          currentLocation?.grace_minutes ?? 15
-        ) === 'LATE';
-
-      if (isLate) {
-        late += 1;
-        exceptions.push({
-          employee: emp,
-          record: rec,
-          type: 'LATE',
-          label: `Late check-in at ${rec.check_in}`,
-        });
-      }
-
-      if (!rec.check_out || rec.check_out === '-') {
-        exceptions.push({
-          employee: emp,
-          record: rec,
-          type: 'OPEN',
-          label: `Checked in at ${rec.check_in} • Open shift`,
-        });
-      }
-    });
-
-    return {
-      scheduled: siteEmployees.length,
-      checkedIn,
-      late,
-      missing,
-      exceptions,
-    };
-  }, [siteEmployees, todayAttendance, currentLocation]);
+    let checkedIn = 0, late = 0, open = 0;
+    for (const emp of siteEmployees) {
+      const records = shiftsByEmployee.get(emp.employee_id);
+      if (!records?.length) continue;
+      checkedIn++;
+      const first = records[0];
+      if (first.status === 'LATE' || evaluatePunctuality(first.check_in, currentLocation?.shift_start, currentLocation?.grace_minutes) === 'LATE') late++;
+      if (records.some(isOpenShift)) open++;
+    }
+    return { scheduled: siteEmployees.length, checkedIn, open, late, missing: siteEmployees.length - checkedIn };
+  }, [siteEmployees, shiftsByEmployee, currentLocation]);
 
   const filteredEmployees = useMemo(() => {
     return siteEmployees.filter((emp) => {
-      const rec = todayAttendance.find((r) => r.employee_id === emp.employee_id);
-      const isCheckedIn = Boolean(rec && rec.status !== 'ABSENT');
-      if (employeeStatusFilter === 'PRESENT' && !isCheckedIn) return false;
-      if (employeeStatusFilter === 'PENDING' && isCheckedIn) return false;
+      const records = shiftsByEmployee.get(emp.employee_id);
+      if (employeeStatusFilter === 'OPEN' && !records?.some(isOpenShift)) return false;
+      if (employeeStatusFilter === 'PRESENT' && !records) return false;
+      if (employeeStatusFilter === 'PENDING' && records) return false;
 
       if (!employeeSearch.trim()) return true;
       const q = employeeSearch.toLowerCase();
@@ -433,7 +324,7 @@ export default function SupervisorAttendanceClient({
         emp.employee_id.toLowerCase().includes(q)
       );
     });
-  }, [siteEmployees, todayAttendance, employeeStatusFilter, employeeSearch]);
+  }, [siteEmployees, shiftsByEmployee, employeeStatusFilter, employeeSearch]);
 
   return (
     <div className="space-y-6">
@@ -443,11 +334,11 @@ export default function SupervisorAttendanceClient({
         description={
           currentTime
             ? `Shift date: ${currentTime.toLocaleDateString([], {
-                weekday: 'short',
+                timeZone: currentLocation?.timezone || 'Asia/Kolkata', weekday: 'short',
                 month: 'short',
                 day: 'numeric',
               })} • ${currentTime.toLocaleTimeString([], {
-                hour: '2-digit',
+                timeZone: currentLocation?.timezone || 'Asia/Kolkata', hour: '2-digit',
                 minute: '2-digit',
               })}`
             : 'Manage your site shift attendance and verify worker check-ins.'
@@ -472,7 +363,7 @@ export default function SupervisorAttendanceClient({
               </select>
             )}
 
-            {currentLocation && !isSupervisorCheckedIn && (
+            {currentLocation && !myOpenShift && (
               <button
                 type="button"
                 onClick={handleSupervisorCheckIn}
@@ -484,24 +375,15 @@ export default function SupervisorAttendanceClient({
                 ) : (
                   <CalendarCheck className="w-4 h-4" />
                 )}
-                <span>Mark my check-in</span>
+                <span>{mySupervisorRecord ? 'Check in again' : 'Mark my check-in'}</span>
               </button>
             )}
 
-            {currentLocation && isSupervisorCheckedIn && !isSupervisorCheckedOut && (
-              <button
-                type="button"
-                onClick={handleSupervisorCheckOut}
-                disabled={actionLoading === 'supervisor-out'}
-                className="btn-primary"
-              >
-                {actionLoading === 'supervisor-out' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <LogOut className="w-4 h-4" />
-                )}
-                <span>Mark my check-out</span>
-              </button>
+            {myOpenShift && (
+              <CheckoutButton record={myOpenShift} timezone={currentLocation?.timezone} onComplete={time => {
+                setSupervisorAttendance(prev => prev.map(r => r.attendance_id === myOpenShift.attendance_id ? { ...r, check_out: time } : r));
+                setFeedback({ type: 'success', message: 'You checked out at ' + time });
+              }} />
             )}
 
             {currentLocation && initialEmployees.length > 0 && (
@@ -519,7 +401,7 @@ export default function SupervisorAttendanceClient({
               </button>
             )}
 
-            {isSupervisorCheckedOut && (
+            {mySupervisorRecord && !myOpenShift && (
               <StatusBadge status="COMPLETED" label="My shift completed" />
             )}
           </>
@@ -597,14 +479,14 @@ export default function SupervisorAttendanceClient({
                   <RefreshCw className={`w-3.5 h-3.5 ${gpsLoading ? 'animate-spin' : ''}`} />
                   <span>Refresh GPS</span>
                 </button>
-                <button
+                {process.env.NODE_ENV === 'development' && <button
                   type="button"
                   onClick={handleSimulateAtSite}
                   className="btn-secondary min-h-[40px] px-3 py-2 text-xs"
                 >
                   <LocateFixed className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                   <span>Simulate at site</span>
-                </button>
+                </button>}
                 <button
                   type="button"
                   onClick={() => setShowMap((v) => !v)}
@@ -641,7 +523,7 @@ export default function SupervisorAttendanceClient({
         <h2 id="roster-status-heading" className="text-base font-bold text-storm-900 dark:text-[#F4F5F7]">
           Today&apos;s roster status
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiCard
             label="Scheduled"
             value={rosterSummary.scheduled}
@@ -672,94 +554,6 @@ export default function SupervisorAttendanceClient({
         </div>
       </section>
 
-      {/* 3. Exceptions to Review */}
-      <section aria-labelledby="exceptions-review-heading" className="glass-panel rounded-2xl overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-storm-200 dark:border-white/[0.08] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
-            <div>
-              <h2 id="exceptions-review-heading" className="text-base font-bold text-storm-900 dark:text-[#F4F5F7]">
-                Exceptions to review
-              </h2>
-              <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">
-                Workers needing check-in, late check-in review, or pending check-out.
-              </p>
-            </div>
-          </div>
-          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-storm-100 dark:bg-[#22262C] border border-storm-200 dark:border-white/10">
-            {rosterSummary.exceptions.length}
-          </span>
-        </div>
-
-        {rosterSummary.exceptions.length === 0 ? (
-          <div className="p-6 text-center text-xs text-storm-600 dark:text-[#A3AAB7]">
-            No exceptions for this site today.
-          </div>
-        ) : (
-          <div className="divide-y divide-storm-200 dark:divide-white/[0.06]">
-            {rosterSummary.exceptions.slice(0, 6).map((ex) => {
-              const isLoading =
-                actionLoading === ex.employee.employee_id ||
-                (ex.record && actionLoading === ex.record.attendance_id);
-
-              return (
-                <div
-                  key={`${ex.type}-${ex.employee.employee_id}`}
-                  className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-sm text-storm-900 dark:text-[#F4F5F7]">
-                        {ex.employee.name}
-                      </span>
-                      <span className="text-xs font-mono text-storm-500 dark:text-[#A3AAB7]">
-                        {ex.employee.designation}
-                      </span>
-                      <StatusBadge status={ex.type} />
-                    </div>
-                    <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">{ex.label}</p>
-                  </div>
-
-                  {ex.type === 'MISSING' && (
-                    <button
-                      type="button"
-                      onClick={() => handleEmployeeCheckIn(ex.employee)}
-                      disabled={Boolean(isLoading)}
-                      className="btn-primary min-h-[40px] px-3.5 py-2 text-xs shrink-0"
-                    >
-                      {isLoading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      )}
-                      <span>Check in</span>
-                    </button>
-                  )}
-
-                  {ex.type === 'OPEN' && ex.record && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleEmployeeCheckOut(ex.record!.attendance_id, ex.employee.name)
-                      }
-                      disabled={Boolean(isLoading)}
-                      className="btn-secondary min-h-[40px] px-3.5 py-2 text-xs shrink-0"
-                    >
-                      {isLoading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <LogOut className="w-3.5 h-3.5" />
-                      )}
-                      <span>Check out</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
       {/* 4. Recent Check-Ins & Full Worker Roster */}
       <section aria-labelledby="recent-checkins-heading" className="space-y-4">
         <div className="flex items-center justify-between">
@@ -773,7 +567,7 @@ export default function SupervisorAttendanceClient({
 
         <FilterBar
           actions={
-            <div className="flex items-center gap-1 bg-storm-100 dark:bg-[#1C1D20] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]">
+            <div className="flex flex-wrap items-center gap-1 bg-storm-100 dark:bg-[#1C1D20] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setEmployeeStatusFilter('ALL')}
@@ -784,6 +578,10 @@ export default function SupervisorAttendanceClient({
                 }`}
               >
                 All ({siteEmployees.length})
+              </button>
+              <button type="button" onClick={() => setEmployeeStatusFilter('OPEN')}
+                className={`min-h-[36px] px-3 py-1 text-xs rounded-lg font-semibold ${employeeStatusFilter === 'OPEN' ? 'bg-white dark:bg-[#22262C]' : ''}`}>
+                Open shifts ({rosterSummary.open})
               </button>
               <button
                 type="button"
@@ -839,7 +637,7 @@ export default function SupervisorAttendanceClient({
               onChange={(e) => setUseCustomTime(e.target.checked)}
               className="accent-brand-700"
             />
-            <span>Custom time</span>
+            <span>Custom check-in time</span>
           </label>
 
           {useCustomTime && (
@@ -866,112 +664,44 @@ export default function SupervisorAttendanceClient({
           )}
         </FilterBar>
 
-        <div className="glass-panel rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
-                <tr>
-                  <th className="px-5 py-3.5">Worker</th>
-                  <th className="px-4 py-3.5">Contact</th>
-                  <th className="px-4 py-3.5">Check-in</th>
-                  <th className="px-4 py-3.5">Check-out</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-800 dark:text-[#F4F5F7]">
-                {filteredEmployees.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-storm-600 dark:text-[#A3AAB7] text-sm">
-                      No workers match your search or status filter.
-                    </td>
-                  </tr>
+        <ul className="glass-panel rounded-2xl divide-y divide-storm-200 dark:divide-white/10">
+          {!filteredEmployees.length && <li className="p-5 text-sm">No workers match these filters.</li>}
+          {filteredEmployees.map(emp => {
+            const shifts = shiftsByEmployee.get(emp.employee_id) ?? [];
+            const current = latestShift(shifts);
+            return (
+              <li key={emp.employee_id} className="flex flex-wrap items-center gap-4 p-4 sm:p-5">
+                <div className="flex-1 min-w-[155px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold">{emp.name}</p>
+                    {shifts[0]?.status === 'LATE' && <StatusBadge status="LATE" />}
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">{emp.designation} · {emp.employee_id} · {emp.phone}</p>
+                </div>
+                <div className="text-sm tabular-nums">
+                  {!shifts.length && <StatusBadge status="MISSING" />}
+                  {shifts.map(shift => (
+                    <p key={shift.attendance_id}>In {shift.check_in} · {isOpenShift(shift) ? 'Open shift' : 'Out ' + shift.check_out}</p>
+                  ))}
+                </div>
+                {current && isOpenShift(current) ? (
+                  <CheckoutButton record={current} timezone={currentLocation?.timezone} locationId={currentLocation?.location_id}
+                    bypassGeofence={isAdminOrHigher(session.role) && adminBypassGeofence}
+                    onComplete={time => {
+                      setTodayAttendance(prev => prev.map(r => r.attendance_id === current.attendance_id ? { ...r, check_out: time } : r));
+                      setFeedback({ type: 'success', message: emp.name + ' checked out at ' + time });
+                    }} />
                 ) : (
-                  filteredEmployees.map((emp) => {
-                    const record = todayAttendance.find((r) => r.employee_id === emp.employee_id);
-                    const isCheckedIn = Boolean(record && record.status !== 'ABSENT');
-                    const isCheckedOut =
-                      isCheckedIn && Boolean(record?.check_out && record.check_out !== '-');
-                    const isLoading =
-                      actionLoading === emp.employee_id ||
-                      Boolean(record && actionLoading === record.attendance_id);
-
-                    return (
-                      <tr
-                        key={emp.employee_id}
-                        className="hover:bg-storm-50 dark:hover:bg-white/[0.03] transition"
-                      >
-                        <td className="px-5 py-4">
-                          <div className="font-bold text-storm-900 dark:text-[#F4F5F7]">
-                            {emp.name}
-                          </div>
-                          <div className="text-xs text-storm-600 dark:text-[#A3AAB7]">
-                            {emp.designation} • <span className="font-mono">{emp.employee_id}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 text-xs font-mono text-storm-600 dark:text-[#A3AAB7]">
-                          {emp.phone}
-                        </td>
-                        <td className="px-4 py-4 whitespace-nowrap text-xs font-mono font-semibold text-storm-900 dark:text-[#F4F5F7]">
-                          {isCheckedIn ? record?.check_in : '—'}
-                        </td>
-                        <td className="px-4 py-4 whitespace-nowrap text-xs font-mono text-storm-700 dark:text-[#C5CBD6]">
-                          {isCheckedOut ? record?.check_out : '—'}
-                        </td>
-                        <td className="px-4 py-4 whitespace-nowrap">
-                          <StatusBadge
-                            status={
-                              !isCheckedIn
-                                ? 'MISSING'
-                                : !isCheckedOut && record?.status === 'CHECKED_IN'
-                                ? 'OPEN'
-                                : record?.status || 'PRESENT'
-                            }
-                          />
-                        </td>
-                        <td className="px-5 py-4 text-right whitespace-nowrap">
-                          {!isCheckedIn ? (
-                            <button
-                              type="button"
-                              onClick={() => handleEmployeeCheckIn(emp)}
-                              disabled={isLoading}
-                              className="btn-primary min-h-[38px] px-3.5 py-1.5 text-xs"
-                            >
-                              {isLoading ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                              )}
-                              <span>Check in</span>
-                            </button>
-                          ) : !isCheckedOut && record ? (
-                            <button
-                              type="button"
-                              onClick={() => handleEmployeeCheckOut(record.attendance_id, emp.name)}
-                              disabled={isLoading}
-                              className="btn-secondary min-h-[38px] px-3.5 py-1.5 text-xs"
-                            >
-                              {isLoading ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <LogOut className="w-3.5 h-3.5" />
-                              )}
-                              <span>Check out</span>
-                            </button>
-                          ) : (
-                            <span className="text-xs font-semibold text-storm-600 dark:text-[#A3AAB7]">
-                              Done
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
+                  <button type="button" onClick={() => handleEmployeeCheckIn(emp)} disabled={!!actionLoading || !isOnline}
+                    className="btn-secondary text-xs">
+                    {actionLoading === emp.employee_id ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                    {current ? 'Check in again' : 'Check in'}
+                  </button>
                 )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       {/* 5. Assigned Site Overtime Requests */}

@@ -9,9 +9,9 @@ const slides = [
   {
     image: '/site-check-in.webp',
     alt: 'A site supervisor checking his phone during an office fit-out',
-    title: 'Site attendance,',
-    line: 'simplified.',
-    copy: 'Track check-ins, review shifts and prepare payroll across every work site.',
+    title: 'Every site.',
+    line: 'Every shift.',
+    copy: 'Record attendance, review hours and prepare payroll across your work sites with CUBIQ OPS.',
     icon: MapPinCheck,
     feature: 'GPS check-in',
     detail: 'Location verification at each site',
@@ -19,8 +19,8 @@ const slides = [
   {
     image: '/shift-review.webp',
     alt: 'Two site supervisors reviewing a tablet on the office floor',
-    title: 'Every shift,',
-    line: 'in view.',
+    title: 'Catch missed',
+    line: 'check-outs.',
     copy: 'Review daily hours with your crew and catch missed punches early.',
     icon: CalendarCheck,
     feature: 'Shift review',
@@ -28,7 +28,7 @@ const slides = [
   },
 ];
 
-export default function SiteHero() {
+export default function SiteHero({ name, workspaceHref }: { name?: string; workspaceHref?: string }) {
   const [index, setIndex] = useState(0);
   const slide = slides[index];
   const Icon = slide.icon;
@@ -45,15 +45,17 @@ export default function SiteHero() {
       </div>
       <div className="site-width hero-inner">
         <div className="home-hero-copy">
-          <p className="site-kicker">Workforce operations</p>
+          <p className="site-kicker">{name ? 'Welcome back, ' + name : 'Attendance & payroll'}</p>
           <div aria-live="polite" aria-atomic="true">
             <div key={slide.title} className="hero-slide">
               <h1>{slide.title}<br />{slide.line}</h1>
               <p className="home-hero-description">{slide.copy}</p>
             </div>
           </div>
-          <div className="home-hero-actions">
-            <Link href="/workspace" className="site-button">Open workspace <ArrowRight size={18} aria-hidden /></Link>
+          <div className={workspaceHref ? 'home-hero-actions signed-in' : 'home-hero-actions'}>
+            <Link href={workspaceHref ?? '/workspace'} className="site-button">
+              {workspaceHref ? 'Continue to workspace' : 'Open workspace'} <ArrowRight size={18} aria-hidden />
+            </Link>
             <Link href="/features" className="site-button site-button-outline">Explore features <ArrowUpRight size={17} aria-hidden /></Link>
           </div>
         </div>

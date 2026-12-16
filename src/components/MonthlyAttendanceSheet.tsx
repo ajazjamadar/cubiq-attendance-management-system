@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Employee, SiteLocation, AttendanceRecord, AttendanceStatus } from '@/types';
-import { calculateHoursWorked, classifyShiftType } from '@/lib/attendance-utils';
+import { calculateHoursWorked, classifyShiftType, dailyHours } from '@/lib/attendance-utils';
 import { EmployeePayroll, getDefaultMonthlyPay } from '@/lib/payroll';
 import { computeOvertimeAmountPaise, paiseToRupees } from '@/lib/overtime-engine';
 import {
@@ -50,6 +50,7 @@ interface DayRowState {
   overtimeOverride: string; // blank = auto-compute
   notes: string;
   hadExistingRecord: boolean;
+  shifts?: AttendanceRecord[];
 }
 
 function getDaysInMonthCount(monthStr: string): number {
@@ -166,10 +167,11 @@ export default function MonthlyAttendanceSheet({
     const daysCount = getDaysInMonthCount(selectedMonth);
     const [y, m] = selectedMonth.split('-').map((n) => parseInt(n, 10));
 
-    const recordMap = new Map<string, AttendanceRecord>();
+    const recordMap = new Map<string, AttendanceRecord[]>();
     allRecords.forEach((rec) => {
       if (rec.employee_id === selectedEmployee.employee_id && rec.date.startsWith(selectedMonth)) {
-        recordMap.set(rec.date, rec);
+        if (!recordMap.has(rec.date)) recordMap.set(rec.date, []);
+        recordMap.get(rec.date)!.push(rec);
       }
     });
 
@@ -180,7 +182,8 @@ export default function MonthlyAttendanceSheet({
       const dObj = new Date(y, m - 1, day);
       const weekday = dObj.toLocaleDateString('en-US', { weekday: 'short' });
       const isSunday = dObj.getDay() === 0;
-      const existing = recordMap.get(dateStr);
+      const shifts = recordMap.get(dateStr)?.sort((a, b) => a.check_in.localeCompare(b.check_in));
+      const existing = shifts?.[0];
 
       nextRows.push({
         day,
@@ -193,6 +196,7 @@ export default function MonthlyAttendanceSheet({
         overtimeOverride: '',
         notes: existing?.notes || '',
         hadExistingRecord: Boolean(existing),
+        shifts: shifts && shifts.length > 1 ? shifts : undefined,
       });
     }
     setRows(nextRows);
@@ -233,7 +237,8 @@ export default function MonthlyAttendanceSheet({
         };
       }
 
-      const calc = calculateHoursWorked(row.checkIn, row.checkOut || '-');
+      const calc = row.shifts ? dailyHours(row.shifts, activeLocation?.unpaid_break_minutes)
+        : calculateHoursWorked(row.checkIn, row.checkOut || '-');
       const autoOt = calc.isComplete
         ? Math.max(0, parseFloat((calc.hoursDecimal - standardShiftHours).toFixed(2)))
         : 0;
@@ -339,7 +344,7 @@ export default function MonthlyAttendanceSheet({
   const handleBulkFill = (includeSundays: boolean) => {
     setRows((prev) =>
       prev.map((row) => {
-        if (!includeSundays && row.isSunday) return row;
+        if (row.shifts || (!includeSundays && row.isSunday)) return row;
         return {
           ...row,
           mode: 'PRESENT',
@@ -360,7 +365,7 @@ export default function MonthlyAttendanceSheet({
   const handleClearSundays = () => {
     setRows((prev) =>
       prev.map((row) =>
-        row.isSunday
+        row.isSunday && !row.shifts
           ? {
               ...row,
               mode: 'CLEAR',
@@ -376,7 +381,7 @@ export default function MonthlyAttendanceSheet({
 
   const handleClearAll = () => {
     setRows((prev) =>
-      prev.map((row) => ({
+      prev.map((row) => row.shifts ? row : ({
         ...row,
         mode: 'CLEAR',
         checkIn: '',
@@ -405,6 +410,7 @@ export default function MonthlyAttendanceSheet({
 
     const payload: MonthlySheetEntryInput[] = [];
     rows.forEach((row, idx) => {
+      if (row.shifts) return;
       const ot = computed.perRow[idx]?.effectiveOtHours || 0;
       if (row.mode === 'CLEAR') {
         if (row.hadExistingRecord) {
@@ -514,8 +520,8 @@ export default function MonthlyAttendanceSheet({
         row.date,
         row.weekday,
         row.mode === 'CLEAR' ? 'OFF/UNMARKED' : row.mode,
-        row.checkIn || '-',
-        row.checkOut || '-',
+        row.shifts?.map(s => s.check_in).join(' / ') || row.checkIn || '-',
+        row.shifts?.map(s => s.check_out).join(' / ') || row.checkOut || '-',
         calc.hoursDecimal,
         calc.effectiveOtHours,
         `"${(row.notes || '').replace(/"/g, '""')}"`,
@@ -897,6 +903,17 @@ export default function MonthlyAttendanceSheet({
             <tbody className="divide-y divide-storm-200 dark:divide-white/[0.06] text-storm-800 dark:text-[#F4F5F7]">
               {rows.map((row, idx) => {
                 const calc = computed.perRow[idx];
+                if (row.shifts) return (
+                  <tr key={row.date}>
+                    <td className="px-4 py-3">{row.date}</td>
+                    <td colSpan={3} className="px-3 py-3">
+                      {row.shifts.map(shift => <div key={shift.attendance_id}>{shift.check_in} – {shift.check_out}</div>)}
+                    </td>
+                    <td className="px-3">{calc.hoursFormatted}</td>
+                    <td className="px-3">{calc.effectiveOtHours}</td>
+                    <td className="px-4">Edit individual shifts in Attendance logs.</td>
+                  </tr>
+                );
                 return (
                   <tr
                     key={row.date}
@@ -1074,8 +1091,8 @@ export default function MonthlyAttendanceSheet({
           rows={rows.map((row, idx) => ({
             day: row.day,
             date: row.date,
-            checkIn: row.checkIn,
-            checkOut: row.checkOut,
+            checkIn: row.shifts?.map(s => s.check_in).join(' / ') || row.checkIn,
+            checkOut: row.shifts?.map(s => s.check_out).join(' / ') || row.checkOut,
             overtimeMinutes: Math.round((computed.perRow[idx]?.effectiveOtHours || 0) * 60),
             status: row.mode,
           }))}

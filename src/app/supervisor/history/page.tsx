@@ -27,6 +27,7 @@ export default async function SupervisorHistoryPage() {
   return (
     <SupervisorHistoryClient
       assignedLocation={assignedLocation || null}
+      locations={assignedLocations}
       attendanceRecords={siteAttendance}
     />
   );

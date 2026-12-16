@@ -2,6 +2,7 @@
 
 import {
   getLocationById,
+  getAllLocations,
   recordEmployeeCheckIn,
   recordEmployeeCheckOut,
   getAttendanceRecords,
@@ -15,6 +16,8 @@ import {
   getAllEmployees,
   getAllUsers,
 } from '@/lib/db';
+import { randomUUID } from 'crypto';
+import { getDateInTimeZone, getTimeInTimeZone } from '@/lib/date-utils';
 import { validateGeofence } from '@/lib/geo';
 import { AttendanceRecord, AttendanceStatus, SupervisorAttendanceRecord } from '@/types';
 import { calculateHoursWorked, evaluatePunctuality } from '@/lib/attendance-utils';
@@ -112,11 +115,11 @@ export async function markEmployeeCheckInAction(params: {
     }
 
     const now = new Date();
-    const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : now.toISOString().split('T')[0];
+    const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : getDateInTimeZone(location.timezone, now);
     const time =
       params.customTime && (isAdminOrHigher(session.role) || session.role === 'SUPERVISOR')
         ? normalizeTimeToSeconds(params.customTime)
-        : now.toTimeString().split(' ')[0];
+        : getTimeInTimeZone(location.timezone, now);
 
     const timingCheck = validateAttendanceTimingInput({ date, checkIn: time });
     if (!timingCheck.valid) {
@@ -124,23 +127,16 @@ export async function markEmployeeCheckInAction(params: {
     }
 
     const existingRecords = await getAttendanceRecords(date);
-    const alreadyCheckedIn = existingRecords.find((r) => r.employee_id === employeeId);
-    if (alreadyCheckedIn) {
-      return {
-        success: false,
-        message: `${employeeName} is already checked in on ${date} at ${alreadyCheckedIn.check_in}.`,
-      };
-    }
-
+    const returning = existingRecords.some(r => r.employee_id === employeeId && r.status !== 'ABSENT');
     const punctuality = evaluatePunctuality(
       time,
       location.shift_start || '09:00',
       location.grace_minutes ?? 15
     );
-    const status: AttendanceStatus = punctuality === 'LATE' ? 'LATE' : 'PRESENT';
+    const status: AttendanceStatus = !returning && punctuality === 'LATE' ? 'LATE' : 'PRESENT';
 
     const record: AttendanceRecord = {
-      attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+      attendance_id: `ATT-${randomUUID()}`,
       employee_id: employeeId,
       name: employeeName,
       date,
@@ -154,6 +150,8 @@ export async function markEmployeeCheckInAction(params: {
     };
 
     await recordEmployeeCheckIn(record);
+    revalidatePath('/supervisor/history');
+    revalidatePath('/employee');
     await trackEvent({
       eventType: 'check_in',
       path: isAdminOrHigher(session.role) ? '/admin/attendance' : '/supervisor',
@@ -175,6 +173,15 @@ export async function markEmployeeCheckInAction(params: {
     await captureError({ source: 'SERVER', message: msg, path: '/actions/attendance' });
     return { success: false, message: msg };
   }
+}
+
+function checkoutTime(date: string, timezone?: string, customTime?: string) {
+  const now = new Date();
+  if (customTime) return normalizeTimeToSeconds(customTime);
+  if (date !== getDateInTimeZone(timezone, now)) {
+    throw new Error('Choose a check-out time for the recorded shift date.');
+  }
+  return getTimeInTimeZone(timezone, now);
 }
 
 /**
@@ -207,32 +214,22 @@ export async function markEmployeeCheckOutAction(params: {
     const locationId = employee.location_id;
 
     const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
-    if (!isAdminOverride && locationId && latitude !== undefined && longitude !== undefined) {
-      const location = await getLocationById(locationId);
-      if (location) {
-        const validation = validateGeofence(
-          latitude,
-          longitude,
-          location.latitude,
-          location.longitude,
-          location.radius
-        );
-        if (!validation.isValid) {
-          return {
-            success: false,
-            message: 'Outside assigned work location boundary.',
-            details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.`,
-          };
-        }
+    const location = await getLocationById(locationId);
+    if (!location) return { success: false, message: 'Assigned site not found.' };
+    if (!isAdminOverride) {
+      if (latitude == null || longitude == null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        return { success: false, message: 'Enable GPS to check out at the assigned site.' };
+      }
+      const validation = validateGeofence(latitude, longitude, location.latitude, location.longitude, location.radius);
+      if (!validation.isValid) {
+        return { success: false, message: 'Outside assigned work location boundary.',
+          details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.` };
       }
     }
 
-    const now = new Date();
-    const time = params.customTime
-      ? normalizeTimeToSeconds(params.customTime)
-      : now.toTimeString().split(' ')[0];
-
+    const time = checkoutTime(record.date, location.timezone, params.customTime);
     await recordEmployeeCheckOut(attendanceId, time);
+    revalidatePath('/supervisor/history');
     await trackEvent({
       eventType: 'check_out',
       path: isAdminOrHigher(session.role) ? '/admin/attendance' : '/supervisor',
@@ -243,7 +240,9 @@ export async function markEmployeeCheckOutAction(params: {
     revalidatePath('/admin');
     revalidatePath('/admin/attendance');
     revalidatePath('/admin/reports');
-    return { success: true, message: `Checked out successfully at ${time}.` };
+    revalidatePath('/admin/payroll');
+    revalidatePath('/employee');
+    return { success: true, time, message: `Checked out successfully at ${time}.` };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to record check-out.';
     await captureError({ source: 'SERVER', message: msg, path: '/actions/attendance' });
@@ -315,21 +314,11 @@ export async function markSupervisorCheckInAction(params: {
     }
 
     const now = new Date();
-    const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : now.toISOString().split('T')[0];
-    const time = params.customTime ? normalizeTimeToSeconds(params.customTime) : now.toTimeString().split(' ')[0];
-
-    const existing = await getSupervisorAttendanceRecords(date);
-    const alreadyCheckedIn = existing.find((r) => r.supervisor_id === supervisorId);
-
-    if (alreadyCheckedIn) {
-      return {
-        success: false,
-        message: `${supervisorName} already checked in on ${date} at ${alreadyCheckedIn.check_in}.`,
-      };
-    }
+    const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : getDateInTimeZone(location.timezone, now);
+    const time = params.customTime ? normalizeTimeToSeconds(params.customTime) : getTimeInTimeZone(location.timezone, now);
 
     const record: SupervisorAttendanceRecord = {
-      attendance_id: `SUP-ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+      attendance_id: `SUP-ATT-${randomUUID()}`,
       supervisor_id: supervisorId,
       name: supervisorName,
       date,
@@ -371,15 +360,17 @@ export async function markSupervisorCheckOutAction(attendanceId: string, customT
     if (!isAdminOrHigher(session.role) && record.supervisor_id !== session.user_id) {
       return { success: false, message: 'You can only check out your own attendance record.' };
     }
-    const now = new Date();
-    const time = customTime ? normalizeTimeToSeconds(customTime) : now.toTimeString().split(' ')[0];
+    const site = (await getAllLocations()).find(l => l.location_name === record.location_name);
+    const time = checkoutTime(record.date, site?.timezone, customTime);
 
     await recordSupervisorCheckOut(attendanceId, time);
     revalidatePath('/supervisor');
     revalidatePath('/admin');
     revalidatePath('/admin/attendance');
     revalidatePath('/admin/reports');
-    return { success: true, message: `Supervisor checked out successfully at ${time}.` };
+    revalidatePath('/admin/payroll');
+    revalidatePath('/employee');
+    return { success: true, time, message: `Supervisor checked out successfully at ${time}.` };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to record check-out.';
     return { success: false, message: msg };
@@ -435,7 +426,7 @@ export async function adminCreateAttendanceAction(params: {
       );
 
       const record: AttendanceRecord = {
-        attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+        attendance_id: `ATT-${randomUUID()}`,
         employee_id: emp.employee_id,
         name: emp.name,
         date: params.date,
@@ -461,7 +452,7 @@ export async function adminCreateAttendanceAction(params: {
       if (!sup) return { success: false, error: 'Selected supervisor was not found.' };
 
       const record: SupervisorAttendanceRecord = {
-        attendance_id: `SUP-ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
+        attendance_id: `SUP-ATT-${randomUUID()}`,
         supervisor_id: sup.user_id,
         name: sup.name,
         date: params.date,
@@ -675,12 +666,18 @@ export async function adminSaveMonthlySheetAction(params: {
       return { success: false, error: 'Selected site location does not exist.' };
     }
 
+    const multiple = new Set<string>();
     const existingByDate = new Map<string, AttendanceRecord>();
     existingRecords.forEach((rec) => {
       if (rec.employee_id === emp.employee_id && rec.date.startsWith(params.month)) {
+        if (existingByDate.has(rec.date)) multiple.add(rec.date);
         existingByDate.set(rec.date, rec);
       }
     });
+
+    if (params.entries.some(entry => multiple.has(entry.date))) {
+      return { success: false, error: 'A day has multiple shifts. Refresh and edit those shifts in Attendance logs.' };
+    }
 
     let createdCount = 0;
     let updatedCount = 0;
@@ -717,7 +714,7 @@ export async function adminSaveMonthlySheetAction(params: {
           updatedCount += 1;
         } else {
           await recordEmployeeCheckIn({
-            attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 900 + 100)}`,
+            attendance_id: `ATT-${randomUUID()}`,
             employee_id: emp.employee_id,
             name: emp.name,
             date: item.date,
@@ -777,7 +774,7 @@ export async function adminSaveMonthlySheetAction(params: {
         updatedCount += 1;
       } else {
         await recordEmployeeCheckIn({
-          attendance_id: `ATT-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 900 + 100)}`,
+          attendance_id: `ATT-${randomUUID()}`,
           employee_id: emp.employee_id,
           name: emp.name,
           date: item.date,

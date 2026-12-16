@@ -17,7 +17,7 @@ export const revalidate = 0;
 
 export default async function SupervisorPage() {
   const session = await requireWorkspacePage('supervisor');
-  const today = new Date().toISOString().split('T')[0];
+
 
   const allLocations = await getAllLocations();
   const isAdmin = isAdminOrHigher(session.role);
@@ -25,12 +25,13 @@ export default async function SupervisorPage() {
     ? allLocations
     : allLocations.filter((location) => location.supervisor_id === session.user_id);
   const assignedLocation = accessibleLocations[0] || null;
+  const dates = [...new Set(accessibleLocations.map(site => getDateInTimeZone(site.timezone)))];
 
   const [allEmployees, allAttendance, allSupervisorAttendance, allOtRequests, allFieldReports] =
     await Promise.all([
       getAllEmployees(),
-      getAttendanceRecords(today),
-      getSupervisorAttendanceRecords(today),
+      Promise.all(dates.map(date => getAttendanceRecords(date))).then(groups => groups.flat()),
+      Promise.all(dates.map(date => getSupervisorAttendanceRecords(date))).then(groups => groups.flat()),
       getOvertimeRequests(),
       getFieldReports(),
     ]);
@@ -55,12 +56,6 @@ export default async function SupervisorPage() {
 
   return (
     <div className="space-y-6">
-      <FieldReportCard
-        mode={isAdmin ? 'read' : 'edit'}
-        reports={fieldReports}
-        locations={isAdmin ? undefined : accessibleLocations}
-        todayDate={getDateInTimeZone(assignedLocation?.timezone || 'Asia/Kolkata')}
-      />
       <SupervisorAttendanceClient
         session={session}
         location={assignedLocation}
@@ -69,6 +64,12 @@ export default async function SupervisorPage() {
         todayAttendance={todayAttendance}
         todaySupervisorAttendance={todaySupervisorAttendance}
         initialOtRequests={scopedOtRequests}
+      />
+      <FieldReportCard
+        mode={isAdmin ? 'read' : 'edit'}
+        reports={fieldReports}
+        locations={isAdmin ? undefined : accessibleLocations}
+        todayDate={getDateInTimeZone(assignedLocation?.timezone || 'Asia/Kolkata')}
       />
     </div>
   );
