@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Banknote, Boxes, CalendarCheck, Compass, FileSpreadsheet, KeyRound, LogOut, MapPin, Menu, ShieldCheck, Sliders, UserRound, Users, X } from 'lucide-react';
+import { Banknote, Boxes, CalendarCheck, Compass, FileSpreadsheet, Info, KeyRound, LogOut, MapPin, Menu, ShieldCheck, Sliders, UserRound, Users, X } from 'lucide-react';
 import { logoutAction } from '@/app/actions/auth';
 import type { AuthSession } from '@/types';
 import { formatRoleLabel, getRoleHome, isAdminOrHigher } from '@/lib/roles';
@@ -74,6 +74,9 @@ export default function AppShell({ session, children }: { session: AuthSession; 
                 <Icon size={17} aria-hidden="true" /><span>{label}</span>
               </Link>
             ))}
+            <Link href="/about" onClick={() => drawer.current?.close()}>
+              <Info size={17} aria-hidden="true" /><span>About</span>
+            </Link>
           </nav>
           {!isEmployee && !mobile && <div className="workspace-guide"><OnboardingModal session={session} openRequest={guideRequest} /></div>}
           {!isEmployee && mobile && <button type="button" className="workspace-guide-link" onClick={() => {

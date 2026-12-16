@@ -3,7 +3,7 @@ import { SignInForm } from '@/components/AuthForms';
 import type { Portal } from '@/lib/roles';
 
 const copy = {
-  team: { title: 'Welcome back.', description: 'Use the login ID and password issued by your administrator.' },
+  team: { title: 'Welcome back.', description: 'Sign in with the employee or supervisor credentials issued by your administrator.' },
   admin: { title: 'Admin sign in', description: 'Use your Admin credentials to manage people, sites and attendance.' },
   administrator: { title: 'Master Administrator sign in', description: 'Use your Master Administrator credentials to manage accounts and system settings.' },
 };

@@ -4,28 +4,40 @@ import BrandMark from '@/components/BrandMark';
 import ThemeToggle from '@/components/ThemeToggle';
 import InstallAppButton from '@/components/InstallAppButton';
 
-export function PublicHeader({ home = false }: { home?: boolean }) {
+const navigation = [
+  { href: '/', label: 'Home' },
+  { href: '/workspace', label: 'Workspace' },
+  { href: '/features', label: 'Features' },
+  { href: '/about', label: 'About' },
+] as const;
+
+export function PublicHeader({ current, workspaceHref }: {
+  current?: typeof navigation[number]['href'];
+  workspaceHref?: string;
+}) {
   return (
     <header className="site-header">
       <div className="site-width site-header-inner">
-        <Link href={home ? '#overview' : '/'} className="site-brand" aria-label="CUBIQ OPS home">
+        <Link href="/" className="site-brand" aria-label="CUBIQ OPS home">
           <BrandMark size={34} />
           <span>CUBIQ<span className="site-brand-muted"> OPS</span></span>
         </Link>
-        {home && (
+        {current && (
           <nav className="site-nav" aria-label="Main navigation">
-            <a href="#overview">Overview</a>
-            <a href="#workspaces">Workspaces</a>
-            <a href="#features">Features</a>
+            {navigation.map(({ href, label }) => (
+              <Link key={href} href={href} aria-current={current === href ? 'page' : undefined}>{label}</Link>
+            ))}
           </nav>
         )}
         <div className="site-header-actions">
           <InstallAppButton />
           <ThemeToggle />
-          {home ? (
-            <Link href="/login" className="site-button site-button-compact">Sign in <ArrowUpRight size={15} /></Link>
-          ) : (
-            <Link href="/#workspaces" className="site-nav-link">All workspaces</Link>
+          {!current ? (
+            <Link href="/workspace" className="site-nav-link">All workspaces</Link>
+          ) : (current !== '/workspace' || workspaceHref) && (
+            <Link href={workspaceHref ?? '/workspace'} className="site-button site-button-compact">
+              {workspaceHref ? 'My workspace' : 'Sign in'} <ArrowUpRight size={15} aria-hidden />
+            </Link>
           )}
         </div>
       </div>
@@ -45,6 +57,7 @@ export function PublicFooter() {
           <span>CUBIQ<span className="site-brand-muted"> OPS</span></span>
         </Link>
         <nav aria-label="Footer navigation">
+          <Link href="/about">About</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
         </nav>

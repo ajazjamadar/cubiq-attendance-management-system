@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { ArrowDown, ArrowLeft, ArrowRight, CalendarCheck, MapPinCheck } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarCheck, MapPinCheck } from 'lucide-react';
 
 const slides = [
   {
@@ -52,8 +53,8 @@ export default function SiteHero() {
             </div>
           </div>
           <div className="home-hero-actions">
-            <a href="#workspaces" className="site-button">Open workspace <ArrowRight size={18} /></a>
-            <a href="#features" className="site-button site-button-outline">Explore features <ArrowDown size={17} /></a>
+            <Link href="/workspace" className="site-button">Open workspace <ArrowRight size={18} aria-hidden /></Link>
+            <Link href="/features" className="site-button site-button-outline">Explore features <ArrowUpRight size={17} aria-hidden /></Link>
           </div>
         </div>
         <div className="hero-bottom">

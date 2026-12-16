@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 700 540" fill="none" stroke="#b6d9ff" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="glass" x2="0.3" y2="1">
+      <stop stop-color="#86c7ff" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#86c7ff" stop-opacity=".04"/>
+    </linearGradient>
+    <pattern id="slats" width="7" height="16" patternUnits="userSpaceOnUse">
+      <path d="M1 0V16" stroke="#92c5ff" stroke-opacity=".7"/>
+    </pattern>
+    <pattern id="tiles" width="50" height="50" patternUnits="userSpaceOnUse" patternTransform="matrix(1 .48 -1 .48 350 227)">
+      <path d="M0 50V0H50" stroke="#97c6fe" stroke-opacity=".42"/>
+    </pattern>
+    <g id="window" transform="matrix(1 -.48 0 1 0 0)">
+      <path d="M0 0V-182H58V0Z" fill="url(#glass)"/>
+      <path d="M4 0V-178H58M0-143H58M0-138H58M0-9H58"/>
+      <path d="M13-65l34-48m-26 49 25-35" opacity=".42"/>
+    </g>
+    <g id="plant">
+      <path d="M-18-37l5 35q12 6 26 0l5-35" fill="#235086"/>
+      <ellipse cy="-37" rx="18" ry="5" fill="#153662"/>
+      <path d="M0-36q-3-67 9-84M4-37q9-41 29-51M-5-37q-4-46-24-61M2-36q-1-37 13-68M-2-36q-5-23-27-34"/>
+      <path d="M4-102q-7-21 13-33 0 23-13 33Zm6 21q-3-26 17-32-6 21-17 32ZM-12-70q-22-5-22-35 21 11 22 35Zm23 11q4-29 27-32-2 16-27 32Zm-20 3q-27-2-28-18 17-1 28 18ZM-1-79q-18-15-12-37 16 17 12 37Z" fill="#34689e"/>
+    </g>
+    <g id="chair">
+      <path d="M0-26V-6m-22 0L0-9l23 4M-13 2 0-9l13 11M0-9v-6" stroke-width="2.5"/>
+      <path d="M-22-4v3m45-2v3M-13 4v2m26-2v2" stroke-width="4"/>
+      <path d="m-32-32 33-15 31 15v6L-1-10l-31-16Z" fill="#214a7b"/>
+      <path d="m-31-32 31 15 32-15M-1-17v6M15-32v-13l15-7v13"/>
+      <path d="M-30-32q4-11-2-38l4-2 33 16q4 12 0 35l-5 3Z" fill="#4272a7"/>
+      <path d="M-32-70 0-55q4 18 0 36m0-36 5-1M-15-59v29" fill="#1b416e"/>
+      <path d="M-26-60l21 10m-20-6 20 10m-20-6 20 10m-20-6 20 10m-20-6 20 10" opacity=".6"/>
+    </g>
+    <g id="leg" fill="#193966">
+      <path d="M0 0v51l5 2 6-3V0Zm5 3v49"/>
+    </g>
+    <g id="books">
+      <path d="M0 0v-23h5V0m1 0v-18h4V0m7 0-6-23 5-1 6 23Z" fill="#5284b7"/>
+    </g>
+  </defs>
+
+  <!-- Construction lines and floor slab -->
+  <g opacity=".44" stroke-width="1">
+    <path d="M20 192 420 0M280 0l400 192M60 125v287m580-287v287M350 8v260M12 343l389 187M688 343 299 530M12 389l368-177m-60 0 368 177" stroke-dasharray="13 5 2 5"/>
+    <path d="m36 388 290 139m48 0 290-139M27 396l23-11m270 149 22-10m38 10-22-10m315-128-23-11M39 379v19m287 118v19m48-19v19m287-156v19"/>
+  </g>
+  <path d="M60 366 350 227l290 139-290 139Z" fill="url(#tiles)"/>
+  <path d="M60 366v9l290 139 290-139v-9L350 505ZM350 505v9" fill="#2a578d"/>
+
+  <!-- Glazing, feature wall and built-in cabinetry -->
+  <use xlink:href="#window" x="60" y="366"/>
+  <use xlink:href="#window" x="118" y="338.16"/>
+  <use xlink:href="#window" x="176" y="310.32"/>
+  <use xlink:href="#window" x="234" y="282.48"/>
+  <use xlink:href="#window" x="292" y="254.64"/>
+  <path d="M60 366h-8V180L350 37l298 143v186h-8V184L350 45 60 184ZM52 180l8 4m580 0 8-4" fill="#285589"/>
+  <g transform="matrix(1 .48 0 1 350 227)">
+    <path d="M0 0v-182h290V0Z" fill="#1c4274"/>
+    <path d="M0 0v-182h50V0Zm222 0v-182h68V0Z" fill="url(#slats)"/>
+    <path d="M63-53v-103h145v103Z" fill="#112f58"/>
+    <path d="M68-58v-93h135v93Z" opacity=".5"/>
+    <g transform="translate(117 -127) scale(.25)" fill="#b6d9ff" fill-rule="evenodd" stroke="none">
+      <path d="M76 2 148 42 76 82 4 42ZM76 22 43 42 76 60 108 42ZM3 47 73 87 73 172 3 132ZM21 78 55 97 55 104 28 89 28 119 55 134 55 141 21 122ZM79 87 149 47 149 132 79 172ZM97 97 131 78 131 123 125 118 125 89 104 101 104 130 116 123 121 127 97 142Z"/>
+    </g>
+    <path d="M25-40h217l-32 31H-7Z" fill="#4779ad"/>
+    <path d="M-7-9h217v40H-7Zm217 0 32-31V0l-32 31Z" fill="#214a7e"/>
+    <path d="M47-9v40m54-40v40m55-40v40M-7-4h217l32-31"/>
+    <use xlink:href="#books" x="36" y="-23"/>
+    <use xlink:href="#books" x="60" y="-23"/>
+    <path d="M145-21h38v-5h-38Zm5-5h31v-4h-31Z" fill="#6a97c7"/>
+  </g>
+  <use xlink:href="#plant" x="553" y="302" transform="translate(276.5 151) scale(.5)"/>
+  <use xlink:href="#plant" x="131" y="359"/>
+
+  <!-- Conference table and seating -->
+  <g transform="translate(350 227) scale(-1 1)">
+    <use xlink:href="#chair" x="-18" y="82"/>
+    <use xlink:href="#chair" x="-88" y="116"/>
+    <use xlink:href="#chair" x="-158" y="150"/>
+  </g>
+  <use xlink:href="#leg" x="309" y="252"/>
+  <use xlink:href="#leg" x="479" y="334"/>
+  <use xlink:href="#leg" x="228" y="291"/>
+  <use xlink:href="#leg" x="398" y="373"/>
+  <path d="m202 287 116-56 200 96v7l-116 56-200-96Z" fill="#163561"/>
+  <path d="m202 287 116-56 200 96-116 56ZM402 383v7" fill="#406fa6"/>
+  <path d="m262 258 198 95m-146-73 20 10 6-3-20-10Zm70 34 20 10 6-3-20-10Z" fill="#133765"/>
+  <path d="m334 329 30-14 23 11-30 14Z" fill="#759dca"/>
+  <path d="m357 337 30-14-4-21-30 14Z" fill="#183a68"/>
+  <use xlink:href="#chair" x="201" y="366"/>
+  <use xlink:href="#chair" x="271" y="400"/>
+  <use xlink:href="#chair" x="341" y="434"/>
+
+  <!-- Suspended linear light -->
+  <path d="M296 57v71m140-4v71" opacity=".72"/>
+  <path d="m259 111 13-6 200 96v9l-13 6-200-96Z" fill="#28578d"/>
+  <path d="m259 111 200 96 13-6m-13 6v9"/>
+  <path d="m260 120 198 95" stroke="#e2f3ff" stroke-width="4"/>
+</svg>
