@@ -36,6 +36,9 @@ export function PublicHeader({ home = false }: { home?: boolean }) {
 export function PublicFooter() {
   return (
     <footer className="site-footer">
+      <div className="site-width">
+        <InstallAppButton footer />
+      </div>
       <div className="site-width site-footer-inner">
         <Link href="/" className="site-brand" aria-label="CUBIQ OPS home">
           <BrandMark size={26} />

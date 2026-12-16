@@ -332,7 +332,45 @@ body {
   .install-hint { position: fixed; top: 66px; right: 12px; }
 }
 @media (max-width: 440px) {
-  .install-button svg { display: none; }
+  .install-control:not(.install-panel) .install-button svg { display: none; }
   .site-header:has(.install-control) .site-header-actions { gap: 6px; }
   .site-header:has(.install-control) .site-brand > span { display: none; }
+}
+
+.install-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 20px 24px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+.install-panel-info { display: flex; align-items: center; gap: 14px; }
+.install-panel-info img { flex-shrink: 0; border-radius: 12px; }
+.install-panel-info strong { font-size: 16px; letter-spacing: -.02em; color: var(--ink); }
+.install-panel-info p { margin-top: 2px; font-size: 14px; color: var(--muted); }
+.install-panel .install-button { min-height: 46px; padding-inline: 20px; background: var(--accent); color: white; border: 0; }
+.install-panel .install-button:hover { background: var(--accent-hover); color: white; }
+.install-panel .install-hint {
+  position: static;
+  flex-basis: 100%;
+  padding: 12px 0 0;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  box-shadow: none;
+}
+@media (max-width: 680px) {
+  .install-panel { padding: 16px; }
+  .install-panel-info p { font-size: 13px; }
+  .install-panel .install-button { width: 100%; font-size: 14px; }
+}
+@media print {
+  .install-control { display: none; }
 }

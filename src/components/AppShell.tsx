@@ -116,7 +116,10 @@ export default function AppShell({ session, children }: { session: AuthSession; 
             </form>
           </div>
         </header>
-        <main id="workspace-main" className="workspace-content" tabIndex={-1}>{children}</main>
+        <main id="workspace-main" className="workspace-content" tabIndex={-1}>
+          {children}
+          <InstallAppButton footer />
+        </main>
         <footer className="workspace-footer">
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { Download, LoaderCircle } from 'lucide-react';
 
 interface InstallPrompt extends Event {
@@ -12,6 +13,7 @@ declare global {
   interface Window {
     cubiqInstallPrompt?: InstallPrompt;
     cubiqInstalled?: boolean;
+    cubiqInstalling?: boolean;
   }
 }
 
@@ -27,7 +29,7 @@ function browserHint() {
   return 'Open this page in Chrome or Edge and select the install icon in the address bar.';
 }
 
-export default function InstallAppButton() {
+export default function InstallAppButton({ footer = false }: { footer?: boolean }) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState('');
@@ -39,26 +41,34 @@ export default function InstallAppButton() {
 
     const standalone = window.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)');
     const update = () => {
-      setHint('');
+      setBusy(Boolean(window.cubiqInstalling));
       setVisible(!standalone.matches && !window.cubiqInstalled);
     };
+    const onPrompt = () => {
+      setHint('');
+      update();
+    };
     update();
+    window.addEventListener('cubiq-install-change', update);
     standalone.addEventListener('change', update);
     window.addEventListener('appinstalled', update);
-    window.addEventListener('beforeinstallprompt', update);
+    window.addEventListener('beforeinstallprompt', onPrompt);
     return () => {
+      window.removeEventListener('cubiq-install-change', update);
       standalone.removeEventListener('change', update);
       window.removeEventListener('appinstalled', update);
-      window.removeEventListener('beforeinstallprompt', update);
+      window.removeEventListener('beforeinstallprompt', onPrompt);
     };
   }, []);
 
   async function install() {
-    if (busy) return;
+    if (window.cubiqInstalling || window.cubiqInstalled) return;
     const prompt = window.cubiqInstallPrompt;
     const browser = navigator as InstallNavigator;
     setHint('');
-    setBusy(true);
+    // Both buttons share the same single-use browser prompt.
+    window.cubiqInstalling = true;
+    window.dispatchEvent(new Event('cubiq-install-change'));
     try {
       // Invoke the browser synchronously within the click's user activation.
       if (prompt) {
@@ -73,25 +83,34 @@ export default function InstallAppButton() {
         return;
       }
       window.cubiqInstalled = true;
-      setVisible(false);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
         setHint(browserHint());
       }
     } finally {
-      setBusy(false);
+      window.cubiqInstalling = false;
+      window.dispatchEvent(new Event('cubiq-install-change'));
     }
   }
 
   if (!visible) return null;
 
   return (
-    <div className="install-control">
+    <div className={footer ? 'install-control install-panel' : 'install-control'}>
+      {footer && (
+        <div className="install-panel-info">
+          <Image src="/brand/cubiq-192.png" alt="" width={48} height={48} unoptimized />
+          <div>
+            <strong>CUBIQ OPS</strong>
+            <p>Progressive web app for Android and desktop</p>
+          </div>
+        </div>
+      )}
       <button type="button" className="install-button" onClick={install} disabled={busy}
         onBlur={() => setHint('')} onKeyDown={event => { if (event.key === 'Escape') setHint(''); }}
         title="Install CUBIQ OPS">
         {busy ? <LoaderCircle size={16} aria-hidden className="animate-spin" /> : <Download size={16} aria-hidden />}
-        Install
+        {footer ? 'Download app' : 'Install'}
       </button>
       {hint && <p className="install-hint" role="status">{hint}</p>}
     </div>
