@@ -48,7 +48,7 @@ import {
 const MapPicker = dynamic(() => import('@/components/MapPicker'), {
   ssr: false,
   loading: () => (
-    <div className="h-56 w-full bg-storm-100 dark:bg-[#121416] animate-pulse rounded-xl flex items-center justify-center text-xs text-storm-500">
+    <div className="h-56 w-full bg-storm-100 dark:bg-[#1C1D20] animate-pulse rounded-xl flex items-center justify-center text-xs text-storm-500">
       Loading site map...
     </div>
   ),
@@ -514,7 +514,7 @@ export default function SupervisorAttendanceClient({
                 }}
                 className="btn-secondary"
               >
-                <Clock className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+                <Clock className="w-4 h-4 text-brand-700 dark:text-brand-400" />
                 <span>Submit OT / Correction</span>
               </button>
             )}
@@ -552,7 +552,7 @@ export default function SupervisorAttendanceClient({
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <MapPin className="w-5 h-5 text-[#C2410C] dark:text-[#FF773D] shrink-0" />
+                  <MapPin className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0" />
                   <h2 id="current-site-heading" className="text-lg font-bold text-storm-900 dark:text-[#F4F5F7]">
                     {currentLocation.location_name}
                   </h2>
@@ -602,7 +602,7 @@ export default function SupervisorAttendanceClient({
                   onClick={handleSimulateAtSite}
                   className="btn-secondary min-h-[40px] px-3 py-2 text-xs"
                 >
-                  <LocateFixed className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                  <LocateFixed className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                   <span>Simulate at site</span>
                 </button>
                 <button
@@ -676,7 +676,7 @@ export default function SupervisorAttendanceClient({
       <section aria-labelledby="exceptions-review-heading" className="glass-panel rounded-2xl overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-storm-200 dark:border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D] shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div>
               <h2 id="exceptions-review-heading" className="text-base font-bold text-storm-900 dark:text-[#F4F5F7]">
                 Exceptions to review
@@ -773,7 +773,7 @@ export default function SupervisorAttendanceClient({
 
         <FilterBar
           actions={
-            <div className="flex items-center gap-1 bg-storm-100 dark:bg-[#121416] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]">
+            <div className="flex items-center gap-1 bg-storm-100 dark:bg-[#1C1D20] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setEmployeeStatusFilter('ALL')}
@@ -801,7 +801,7 @@ export default function SupervisorAttendanceClient({
                 onClick={() => setEmployeeStatusFilter('PENDING')}
                 className={`min-h-[36px] px-3 py-1 text-xs rounded-lg font-semibold transition cursor-pointer ${
                   employeeStatusFilter === 'PENDING'
-                    ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                    ? 'bg-white dark:bg-[#22262C] text-brand-800 dark:text-brand-300 shadow-xs'
                     : 'text-storm-600 dark:text-[#A3AAB7]'
                 }`}
               >
@@ -832,12 +832,12 @@ export default function SupervisorAttendanceClient({
             )}
           </div>
 
-          <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-storm-800 dark:text-[#F4F5F7] bg-white dark:bg-[#121416] border border-storm-300 dark:border-white/15 cursor-pointer">
+          <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-storm-800 dark:text-[#F4F5F7] bg-white dark:bg-[#1C1D20] border border-storm-300 dark:border-white/15 cursor-pointer">
             <input
               type="checkbox"
               checked={useCustomTime}
               onChange={(e) => setUseCustomTime(e.target.checked)}
-              className="accent-[#C2410C]"
+              className="accent-brand-700"
             />
             <span>Custom time</span>
           </label>
@@ -854,12 +854,12 @@ export default function SupervisorAttendanceClient({
           )}
 
           {isAdminOrHigher(session.role) && (
-            <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-[#9A2E07] dark:text-[#FFA075] bg-safety-500/10 border border-safety-500/30 cursor-pointer">
+            <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-brand-800 dark:text-brand-300 bg-brand-500/10 border border-brand-500/30 cursor-pointer">
               <input
                 type="checkbox"
                 checked={adminBypassGeofence}
                 onChange={(e) => setAdminBypassGeofence(e.target.checked)}
-                className="accent-[#C2410C]"
+                className="accent-brand-700"
               />
               <span>Admin GPS override</span>
             </label>
@@ -869,7 +869,7 @@ export default function SupervisorAttendanceClient({
         <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+              <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
                 <tr>
                   <th className="px-5 py-3.5">Worker</th>
                   <th className="px-4 py-3.5">Contact</th>
@@ -995,7 +995,7 @@ export default function SupervisorAttendanceClient({
               }}
               className="btn-secondary text-xs"
             >
-              <Clock className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+              <Clock className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
               <span>Request Overtime</span>
             </button>
           )}
@@ -1004,7 +1004,7 @@ export default function SupervisorAttendanceClient({
         <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+              <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
                 <tr>
                   <th className="px-5 py-3">Worker</th>
                   <th className="px-4 py-3">Work Date</th>
@@ -1036,7 +1036,7 @@ export default function SupervisorAttendanceClient({
                           ? `${req.interval_start.slice(0, 5)}–${req.interval_end.slice(0, 5)} (${formatMinutesAsHHMM(req.requested_minutes)})`
                           : formatMinutesAsHHMM(req.requested_minutes)}
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs font-bold text-[#C2410C] dark:text-[#FF773D]">
+                      <td className="px-4 py-3 font-mono text-xs font-bold text-brand-700 dark:text-brand-400">
                         {formatMinutesAsHHMM(req.payable_minutes)}
                       </td>
                       <td className="px-4 py-3">
@@ -1056,7 +1056,7 @@ export default function SupervisorAttendanceClient({
                       <td className="px-5 py-3 text-xs text-storm-600 dark:text-[#A3AAB7]">
                         <div>{req.reason}</div>
                         {req.reviewer_notes && (
-                          <div className="text-[11px] text-[#C2410C] dark:text-[#FF773D] mt-0.5">
+                          <div className="text-[11px] text-brand-700 dark:text-brand-400 mt-0.5">
                             Reviewer: {req.reviewer_notes}
                           </div>
                         )}

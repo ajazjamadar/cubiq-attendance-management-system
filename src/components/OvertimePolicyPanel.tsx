@@ -156,7 +156,7 @@ export default function OvertimePolicyPanel({
           className="lg:col-span-7 glass-panel rounded-2xl p-5 sm:p-6 space-y-4"
         >
           <div className="flex items-center gap-2 pb-3 border-b border-storm-200 dark:border-white/[0.08]">
-            <Sliders className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+            <Sliders className="w-4 h-4 text-brand-700 dark:text-brand-400" />
             <div>
               <h2 className="font-bold text-base text-storm-900 dark:text-[#F4F5F7]">
                 Overtime Policy Settings (Effective-Dated)
@@ -389,7 +389,7 @@ export default function OvertimePolicyPanel({
                 type="checkbox"
                 checked={requiresApproval}
                 onChange={(e) => setRequiresApproval(e.target.checked)}
-                className="accent-[#C2410C]"
+                className="accent-brand-700"
               />
               <span>Require Admin approval before OT becomes payable</span>
             </label>
@@ -412,7 +412,7 @@ export default function OvertimePolicyPanel({
             className="glass-panel rounded-2xl p-5 space-y-3 text-xs"
           >
             <div className="flex items-center gap-2 pb-2 border-b border-storm-200 dark:border-white/[0.08]">
-              <Calendar className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <Calendar className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <h3 className="font-bold text-sm text-storm-900 dark:text-[#F4F5F7]">
                 Holiday Calendar (Precedes Rest Day)
               </h3>
@@ -487,7 +487,7 @@ export default function OvertimePolicyPanel({
                 <div key={p.policy_id} className="py-2 space-y-0.5">
                   <div className="flex items-center justify-between font-bold">
                     <span>{p.name}</span>
-                    <span className="font-mono text-[#B83609] dark:text-[#FF773D]">
+                    <span className="font-mono text-brand-700 dark:text-brand-400">
                       {p.effective_from}
                     </span>
                   </div>

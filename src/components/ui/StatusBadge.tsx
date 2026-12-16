@@ -31,9 +31,9 @@ const badgeStyles: Record<StatusVariant, string> = {
   LATE:
     'bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-500/35',
   HALF_DAY:
-    'bg-safety-500/12 text-[#9A2E07] dark:text-[#FFA075] border-safety-500/35',
+    'bg-brand-500/12 text-brand-800 dark:text-brand-300 border-brand-500/35',
   PENDING:
-    'bg-safety-500/12 text-[#9A2E07] dark:text-[#FFA075] border-safety-500/35',
+    'bg-brand-500/12 text-brand-800 dark:text-brand-300 border-brand-500/35',
   ABSENT:
     'bg-red-500/12 text-red-800 dark:text-red-300 border-red-500/30',
   MISSING:
@@ -52,8 +52,8 @@ const dotColors: Record<StatusVariant, string> = {
   CHECKED_IN: 'bg-sky-600 dark:bg-sky-400',
   OPEN: 'bg-sky-600 dark:bg-sky-400',
   LATE: 'bg-amber-600 dark:bg-amber-400',
-  HALF_DAY: 'bg-[#C2410C] dark:bg-[#FF773D]',
-  PENDING: 'bg-[#C2410C] dark:bg-[#FF773D]',
+  HALF_DAY: 'bg-brand-700 dark:bg-brand-400',
+  PENDING: 'bg-brand-700 dark:bg-brand-400',
   ABSENT: 'bg-red-600 dark:bg-red-400',
   MISSING: 'bg-red-600 dark:bg-red-400',
   INACTIVE: 'bg-storm-500 dark:bg-storm-400',

@@ -13,7 +13,7 @@ const iconToneClasses: Record<NonNullable<KpiCardProps['accent']>, string> = {
   default:
     'bg-storm-100 dark:bg-[#22262C] border-storm-200 dark:border-white/10 text-storm-700 dark:text-[#F4F5F7]',
   orange:
-    'bg-safety-500/10 border-safety-500/30 text-[#B83609] dark:text-[#FF773D]',
+    'bg-brand-500/10 border-brand-500/30 text-brand-700 dark:text-brand-400',
   success:
     'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300',
   warning:

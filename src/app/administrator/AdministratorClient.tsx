@@ -63,7 +63,7 @@ interface Props {
 
 const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
   ADMINISTRATOR:
-    'bg-[#C2410C]/15 text-[#9A2E07] dark:text-[#FFA075] border-[#C2410C]/35',
+    'bg-brand-700/15 text-brand-800 dark:text-brand-300 border-brand-700/35',
   ADMIN:
     'bg-purple-500/12 text-purple-800 dark:text-purple-300 border-purple-500/30',
   SUPERVISOR:
@@ -470,7 +470,7 @@ export default function AdministratorClient({
               onClick={() => openCreateModal('ADMIN')}
               className="btn-secondary"
             >
-              <ShieldCheck className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <ShieldCheck className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <span>New Admin</span>
             </button>
             <button
@@ -478,7 +478,7 @@ export default function AdministratorClient({
               onClick={() => openCreateModal('SUPERVISOR')}
               className="btn-secondary"
             >
-              <UserCheck className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <UserCheck className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <span>New Supervisor</span>
             </button>
             <button
@@ -504,11 +504,11 @@ export default function AdministratorClient({
       {credentialsBanner && (
         <section
           aria-live="polite"
-          className="p-5 bg-safety-500/10 border border-safety-500/35 rounded-2xl shadow-sm space-y-3"
+          className="p-5 bg-brand-500/10 border border-brand-500/35 rounded-2xl shadow-sm space-y-3"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <KeyRound className="w-5 h-5 text-[#C2410C] dark:text-[#FF773D] shrink-0" />
+              <KeyRound className="w-5 h-5 text-brand-700 dark:text-brand-400 shrink-0" />
               <div>
                 <h2 className="font-bold text-sm text-storm-900 dark:text-white">
                   {credentialsBanner.title}
@@ -528,7 +528,7 @@ export default function AdministratorClient({
             </button>
           </div>
 
-          <div className="bg-white/95 dark:bg-[#121416] p-3.5 rounded-xl border border-storm-200 dark:border-white/10 font-mono text-xs space-y-1">
+          <div className="bg-white/95 dark:bg-[#1C1D20] p-3.5 rounded-xl border border-storm-200 dark:border-white/10 font-mono text-xs space-y-1">
             <div>
               <span className="text-storm-500 dark:text-[#A3AAB7]">Username:</span>{' '}
               <span className="font-bold text-storm-900 dark:text-white">
@@ -537,7 +537,7 @@ export default function AdministratorClient({
             </div>
             <div>
               <span className="text-storm-500 dark:text-[#A3AAB7]">Password:</span>{' '}
-              <span className="font-bold text-[#C2410C] dark:text-[#FF773D]">
+              <span className="font-bold text-brand-700 dark:text-brand-400">
                 {credentialsBanner.password}
               </span>
             </div>
@@ -605,14 +605,14 @@ export default function AdministratorClient({
               <Link
                 key={item.href}
                 href={item.href}
-                className="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-[#C2410C]/45 transition group"
+                className="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3 hover:border-brand-700/45 transition group"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-safety-500/10 border border-safety-500/25 text-[#B83609] dark:text-[#FF773D] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-brand-500/10 border border-brand-500/25 text-brand-700 dark:text-brand-400 flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-storm-900 dark:text-[#F4F5F7] group-hover:text-[#B83609] dark:group-hover:text-[#FF773D] transition truncate">
+                    <div className="text-sm font-bold text-storm-900 dark:text-[#F4F5F7] group-hover:text-brand-700 dark:group-hover:text-brand-400 transition truncate">
                       {item.label}
                     </div>
                     <div className="text-xs text-storm-600 dark:text-[#A3AAB7] truncate">
@@ -620,7 +620,7 @@ export default function AdministratorClient({
                     </div>
                   </div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-storm-400 group-hover:text-[#C2410C] dark:group-hover:text-[#FF773D] shrink-0 transition" />
+                <ArrowRight className="w-4 h-4 text-storm-400 group-hover:text-brand-700 dark:group-hover:text-brand-400 shrink-0 transition" />
               </Link>
             );
           })}
@@ -673,7 +673,7 @@ export default function AdministratorClient({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 bg-storm-100 dark:bg-[#121416] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]">
+          <div className="flex flex-wrap items-center gap-1 bg-storm-100 dark:bg-[#1C1D20] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]">
             {(['ALL', 'ADMINISTRATOR', 'ADMIN', 'SUPERVISOR', 'EMPLOYEE'] as const).map((tab) => (
               <button
                 key={tab}
@@ -694,7 +694,7 @@ export default function AdministratorClient({
         <div className="glass-panel rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+              <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
                 <tr>
                   <th className="px-5 py-3.5">Account</th>
                   <th className="px-4 py-3.5">Username</th>
@@ -726,7 +726,7 @@ export default function AdministratorClient({
                           <div className="flex items-center gap-2 font-bold text-storm-900 dark:text-white">
                             <span>{u.name}</span>
                             {isSelf && (
-                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-safety-500/15 text-[#9A2E07] dark:text-[#FFA075] border border-safety-500/30">
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-800 dark:text-brand-300 border border-brand-500/30">
                                 You
                               </span>
                             )}
@@ -753,7 +753,7 @@ export default function AdministratorClient({
                         </td>
                         <td className="px-4 py-4 text-xs text-storm-700 dark:text-[#C5CBD6]">
                           {u.role === 'ADMINISTRATOR' ? (
-                            <span className="font-semibold text-[#9A2E07] dark:text-[#FFA075]">
+                            <span className="font-semibold text-brand-800 dark:text-brand-300">
                               Full Platform &amp; IAM Access
                             </span>
                           ) : u.role === 'ADMIN' ? (
@@ -761,7 +761,7 @@ export default function AdministratorClient({
                           ) : u.role === 'SUPERVISOR' ? (
                             assignedLoc ? (
                               <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                                <MapPin className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                                 {assignedLoc.location_name}
                               </span>
                             ) : (
@@ -834,7 +834,7 @@ export default function AdministratorClient({
           <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4 my-8">
             <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <div className="flex items-center gap-2">
-                <KeyRound className="w-5 h-5 text-[#C2410C] dark:text-[#FF773D]" />
+                <KeyRound className="w-5 h-5 text-brand-700 dark:text-brand-400" />
                 <h3 className="font-bold text-storm-900 dark:text-white text-base">
                   Create User Account
                 </h3>
@@ -885,7 +885,7 @@ export default function AdministratorClient({
               </div>
 
               {createRole === 'EMPLOYEE' && (
-                <div className="p-3 rounded-xl bg-storm-100/80 dark:bg-[#121416] border border-storm-200 dark:border-white/[0.08] space-y-3">
+                <div className="p-3 rounded-xl bg-storm-100/80 dark:bg-[#1C1D20] border border-storm-200 dark:border-white/[0.08] space-y-3">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -1029,7 +1029,7 @@ export default function AdministratorClient({
                       type="checkbox"
                       checked={sendWelcomeEmail}
                       onChange={(e) => setSendWelcomeEmail(e.target.checked)}
-                      className="accent-[#C2410C]"
+                      className="accent-brand-700"
                     />
                     <span>Send welcome email with login credentials via Resend</span>
                   </label>
@@ -1045,7 +1045,7 @@ export default function AdministratorClient({
                     <button
                       type="button"
                       onClick={handleAutoGenerateCreds}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B83609] dark:text-[#FF773D] hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 dark:text-brand-400 hover:underline"
                     >
                       <RefreshCw className="w-3 h-3" />
                       Generate
@@ -1187,7 +1187,7 @@ export default function AdministratorClient({
                     type="checkbox"
                     checked={editEmailAlerts}
                     onChange={(e) => setEditEmailAlerts(e.target.checked)}
-                    className="accent-[#C2410C]"
+                    className="accent-brand-700"
                   />
                   <span>Enable login, logout &amp; security email alerts</span>
                 </label>
@@ -1280,7 +1280,7 @@ export default function AdministratorClient({
       <section aria-labelledby="email-service-heading" className="glass-panel rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-storm-200 dark:border-white/[0.08] pb-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-safety-500/12 border border-safety-500/30 text-[#B83609] dark:text-[#FF773D] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-brand-500/12 border border-brand-500/30 text-brand-700 dark:text-brand-400 flex items-center justify-center shrink-0">
               <Mail className="w-5 h-5" />
             </div>
             <div>

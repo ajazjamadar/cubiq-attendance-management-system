@@ -5,19 +5,19 @@
 @import 'leaflet/dist/leaflet.css';
 
 :root {
-  --foreground-rgb: 23, 26, 32;
+  --foreground-rgb: 28, 29, 32;
   --background-rgb: 243, 244, 246;
 }
 
 .dark {
   --foreground-rgb: 244, 245, 247;
-  --background-rgb: 18, 20, 22;
+  --background-rgb: 28, 29, 32;
 }
 
 html,
 body {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -29,15 +29,15 @@ body {
 
 @layer components {
   .glass-panel {
-    @apply bg-white/95 dark:bg-[#181B1F] border border-storm-200 dark:border-white/[0.09] shadow-sm;
+    @apply bg-white/95 dark:bg-matte-800 border border-storm-200 dark:border-white/[0.09] shadow-sm;
   }
 
   .glass-bar {
-    @apply bg-white/90 dark:bg-[#121416]/90 backdrop-blur-md border-storm-200 dark:border-white/[0.08];
+    @apply bg-white/90 dark:bg-[#1C1D20]/90 backdrop-blur-md border-storm-200 dark:border-white/[0.08];
   }
 
   .glass-modal {
-    @apply bg-white dark:bg-[#181B1F] border border-storm-200 dark:border-white/[0.12] shadow-2xl;
+    @apply bg-white dark:bg-matte-800 border border-storm-200 dark:border-white/[0.12] shadow-2xl;
   }
 
   .bg-industrial-grid {
@@ -56,19 +56,19 @@ body {
 
   /* Standardized Accessible Buttons & Controls (WCAG 2.2 AA contrast & 44px targets) */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#C2410C] hover:bg-[#A63608] text-white text-xs sm:text-sm font-bold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#FF773D] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-bold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-400 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white dark:bg-[#1D2026] hover:bg-storm-100 dark:hover:bg-[#252A32] text-storm-800 dark:text-[#F4F5F7] text-xs sm:text-sm font-semibold border border-storm-300 dark:border-white/15 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white dark:bg-[#1D2026] hover:bg-storm-100 dark:hover:bg-[#252A32] text-storm-800 dark:text-[#F4F5F7] text-xs sm:text-sm font-semibold border border-storm-300 dark:border-white/15 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-storm-700 dark:text-[#A3AAB7] hover:text-storm-900 dark:hover:text-[#F4F5F7] hover:bg-storm-100 dark:hover:bg-white/[0.06] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D] cursor-pointer;
+    @apply inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-storm-700 dark:text-[#A3AAB7] hover:text-storm-900 dark:hover:text-[#F4F5F7] hover:bg-storm-100 dark:hover:bg-white/[0.06] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 cursor-pointer;
   }
 
   .control-input {
-    @apply min-h-[44px] px-3.5 py-2 text-sm bg-white dark:bg-[#121416] border border-storm-300 dark:border-white/15 rounded-xl text-storm-900 dark:text-[#F4F5F7] placeholder:text-storm-500 dark:placeholder:text-[#7D8594] focus:outline-none focus:ring-2 focus:ring-[#FF773D] focus:border-transparent transition;
+    @apply min-h-[44px] px-3.5 py-2 text-sm bg-white dark:bg-[#1C1D20] border border-storm-300 dark:border-white/15 rounded-xl text-storm-900 dark:text-[#F4F5F7] placeholder:text-storm-500 dark:placeholder:text-[#7D8594] focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition;
   }
 }
 
@@ -88,7 +88,7 @@ body {
   background: #2a2f39;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #c2410c;
+  background: #17458f;
 }
 
 @media print {

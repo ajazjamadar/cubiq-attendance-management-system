@@ -140,7 +140,7 @@ export default function ReportsViewerClient({
             onClick={() => setActiveTab('EMPLOYEE')}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition ${
               activeTab === 'EMPLOYEE'
-                ? 'bg-white dark:bg-matte-800 text-safety-600 dark:text-safety-400 shadow-xs'
+                ? 'bg-white dark:bg-matte-800 text-brand-600 dark:text-brand-400 shadow-xs'
                 : 'text-storm-600 dark:text-storm-300 hover:text-storm-900 dark:hover:text-white'
             }`}
           >
@@ -151,7 +151,7 @@ export default function ReportsViewerClient({
             onClick={() => setActiveTab('SUPERVISOR')}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition ${
               activeTab === 'SUPERVISOR'
-                ? 'bg-white dark:bg-matte-800 text-safety-600 dark:text-safety-400 shadow-xs'
+                ? 'bg-white dark:bg-matte-800 text-brand-600 dark:text-brand-400 shadow-xs'
                 : 'text-storm-600 dark:text-storm-300 hover:text-storm-900 dark:hover:text-white'
             }`}
           >
@@ -169,7 +169,7 @@ export default function ReportsViewerClient({
               placeholder="Search by name or ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-9 pr-3 py-1.5 text-xs bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white placeholder-storm-400 focus:outline-none focus:ring-2 focus:ring-safety-500"
+              className="pl-9 pr-3 py-1.5 text-xs bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white placeholder-storm-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -179,12 +179,12 @@ export default function ReportsViewerClient({
               type="date"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
+              className="px-2.5 py-1.5 text-xs bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
             {dateFilter && (
               <button
                 onClick={() => setDateFilter('')}
-                className="text-[11px] text-safety-600 dark:text-safety-400 font-semibold underline hover:text-safety-500"
+                className="text-[11px] text-brand-600 dark:text-brand-400 font-semibold underline hover:text-brand-500"
               >
                 Clear
               </button>
@@ -193,7 +193,7 @@ export default function ReportsViewerClient({
 
           <button
             onClick={handleDownloadCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-xs font-semibold shadow-xs transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-xs font-semibold shadow-xs transition"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
@@ -238,8 +238,8 @@ export default function ReportsViewerClient({
                         </td>
                         <td className="px-6 py-4 text-xs font-mono text-storm-800 dark:text-storm-200">{rec.date}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex items-center gap-1 text-xs font-mono text-safety-600 dark:text-safety-400 font-semibold">
-                            <Clock className="w-3.5 h-3.5 text-safety-500" />
+                          <div className="flex items-center gap-1 text-xs font-mono text-brand-600 dark:text-brand-400 font-semibold">
+                            <Clock className="w-3.5 h-3.5 text-brand-500" />
                             {rec.check_in}
                           </div>
                         </td>
@@ -249,7 +249,7 @@ export default function ReportsViewerClient({
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold font-mono bg-storm-100 dark:bg-matte-800 text-storm-900 dark:text-white border border-storm-200 dark:border-white/10">
-                              <Timer className="w-3.5 h-3.5 text-safety-500" />
+                              <Timer className="w-3.5 h-3.5 text-brand-500" />
                               {hoursInfo.formatted}
                             </span>
                             {hoursInfo.isComplete && (
@@ -257,7 +257,7 @@ export default function ReportsViewerClient({
                                 className={`text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase tracking-wider ${
                                   shift === 'FULL_DAY'
                                     ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
-                                    : 'bg-safety-500/12 text-safety-600 dark:text-safety-400 border border-safety-500/25'
+                                    : 'bg-brand-500/12 text-brand-600 dark:text-brand-400 border border-brand-500/25'
                                 }`}
                               >
                                 {shift === 'FULL_DAY' ? 'Full' : 'Half'}
@@ -318,8 +318,8 @@ export default function ReportsViewerClient({
                         </td>
                         <td className="px-6 py-4 text-xs font-mono text-storm-800 dark:text-storm-200">{rec.date}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex items-center gap-1 text-xs font-mono text-safety-600 dark:text-safety-400 font-semibold">
-                            <Clock className="w-3.5 h-3.5 text-safety-500" />
+                          <div className="flex items-center gap-1 text-xs font-mono text-brand-600 dark:text-brand-400 font-semibold">
+                            <Clock className="w-3.5 h-3.5 text-brand-500" />
                             {rec.check_in}
                           </div>
                         </td>
@@ -328,7 +328,7 @@ export default function ReportsViewerClient({
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold font-mono bg-storm-100 dark:bg-matte-800 text-storm-900 dark:text-white border border-storm-200 dark:border-white/10">
-                            <Timer className="w-3.5 h-3.5 text-safety-500" />
+                            <Timer className="w-3.5 h-3.5 text-brand-500" />
                             {hoursInfo.formatted}
                           </span>
                         </td>
@@ -342,7 +342,7 @@ export default function ReportsViewerClient({
                           </div>
                         </td>
                         <td className="px-6 py-4 text-right">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-safety-500/12 text-safety-600 dark:text-safety-400 border border-safety-500/25">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-brand-500/12 text-brand-600 dark:text-brand-400 border border-brand-500/25">
                             ON-SITE
                           </span>
                         </td>

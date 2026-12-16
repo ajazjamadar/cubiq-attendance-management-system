@@ -41,7 +41,7 @@ export default function FeedbackBanner({
         <button
           type="button"
           onClick={onDismiss}
-          className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF773D]"
+          className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
           aria-label="Dismiss notification"
         >
           <X className="w-4 h-4" />

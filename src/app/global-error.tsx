@@ -28,7 +28,7 @@ export default function GlobalError({
     <html lang="en">
       <body className="min-h-screen flex items-center justify-center p-4 bg-[#090A0C] text-[#F3F4F6] font-sans">
         <div className="max-w-md w-full bg-[#111317] border border-white/10 rounded-3xl p-8 text-center space-y-5 shadow-2xl">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/30 flex items-center justify-center text-[#FF5A1F]">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-brand-600/15 border border-brand-600/30 flex items-center justify-center text-brand-600">
             <AlertTriangle className="w-7 h-7" />
           </div>
           <h1 className="text-xl font-extrabold">Application Error</h1>
@@ -37,7 +37,7 @@ export default function GlobalError({
           </p>
           <button
             onClick={() => reset()}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#FF5A1F] hover:bg-[#E2460E] text-white rounded-xl text-xs font-bold transition"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-[#E2460E] text-white rounded-xl text-xs font-bold transition"
           >
             <RefreshCw className="w-4 h-4" />
             Reload Application

@@ -194,7 +194,7 @@ export default function SupervisorHistoryClient({
       <div className="glass-panel rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+            <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-5 py-3.5">Worker</th>
                 <th className="px-4 py-3.5">Site</th>
@@ -233,7 +233,7 @@ export default function SupervisorHistoryClient({
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-xs font-mono font-semibold text-storm-900 dark:text-[#F4F5F7]">
                         <span className="inline-flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                          <Clock className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                           {rec.check_in}
                         </span>
                       </td>

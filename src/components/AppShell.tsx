@@ -109,7 +109,7 @@ export default function AppShell({ session, children }: { session: AuthSession; 
             <div><span>{workspace}</span>{active && <strong>{active.label}</strong>}</div>
           </div>
           <div className="workspace-actions">
-            <InstallAppButton variant="outline" label="Install app" compactOnMobile />
+            <InstallAppButton />
             <ThemeToggle />
             <form action={logoutAction}>
               <button type="submit" className="theme-control" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button>

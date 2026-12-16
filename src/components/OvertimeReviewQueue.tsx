@@ -372,7 +372,7 @@ export default function OvertimeReviewQueue({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+            <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-5 py-3.5">Worker &amp; Date</th>
                 <th className="px-4 py-3.5">Site &amp; Day Type</th>
@@ -531,7 +531,7 @@ export default function OvertimeReviewQueue({
             </div>
 
             <form onSubmit={handleModalSubmit} className="space-y-4 text-xs">
-              <div className="p-3 rounded-xl bg-storm-50 dark:bg-[#121416] border border-storm-200 dark:border-white/[0.08]">
+              <div className="p-3 rounded-xl bg-storm-50 dark:bg-[#1C1D20] border border-storm-200 dark:border-white/[0.08]">
                 <div className="font-bold text-sm text-storm-900 dark:text-[#F4F5F7]">
                   {modalAction.item.employeeName} ({modalAction.item.workDate})
                 </div>
@@ -621,7 +621,7 @@ export default function OvertimeReviewQueue({
               {(auditItem.audit_log || []).map((entry) => (
                 <div
                   key={entry.audit_id}
-                  className="p-3 rounded-xl bg-storm-50 dark:bg-[#121416] border border-storm-200 dark:border-white/[0.08] space-y-1"
+                  className="p-3 rounded-xl bg-storm-50 dark:bg-[#1C1D20] border border-storm-200 dark:border-white/[0.08] space-y-1"
                 >
                   <div className="flex items-center justify-between font-bold">
                     <span>

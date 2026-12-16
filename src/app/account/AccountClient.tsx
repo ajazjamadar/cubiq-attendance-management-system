@@ -126,7 +126,7 @@ export default function AccountClient({ session }: Props) {
       {/* Profile Details */}
       <div className="glass-panel rounded-2xl p-6 space-y-4">
         <div className="flex items-center gap-3 pb-4 border-b border-storm-200 dark:border-white/[0.08]">
-          <div className="w-12 h-12 rounded-2xl bg-safety-500/15 border border-safety-500/30 flex items-center justify-center text-safety-500">
+          <div className="w-12 h-12 rounded-2xl bg-brand-500/15 border border-brand-500/30 flex items-center justify-center text-brand-500">
             <User className="w-6 h-6" />
           </div>
           <div>
@@ -142,7 +142,7 @@ export default function AccountClient({ session }: Props) {
             <span className="text-storm-500 dark:text-storm-400 uppercase font-semibold block mb-1">
               Role & Access Level
             </span>
-            <div className="flex items-center gap-1.5 font-bold text-safety-600 dark:text-safety-400">
+            <div className="flex items-center gap-1.5 font-bold text-brand-600 dark:text-brand-400">
               <ShieldCheck className="w-4 h-4" />
               {session.role}
             </div>
@@ -153,7 +153,7 @@ export default function AccountClient({ session }: Props) {
               Assigned Site Scope
             </span>
             <div className="flex items-center gap-1.5 font-semibold text-storm-900 dark:text-white">
-              <MapPin className="w-4 h-4 text-safety-500" />
+              <MapPin className="w-4 h-4 text-brand-500" />
               {isAdminOrHigher(session.role)
                 ? 'All Sites (Global Access)'
                 : session.assigned_location_name || 'Unassigned'}
@@ -162,11 +162,11 @@ export default function AccountClient({ session }: Props) {
         </div>
 
         <div className="flex items-center gap-4 pt-2 text-xs text-storm-500 dark:text-storm-400">
-          <Link href="/privacy" className="inline-flex items-center gap-1 hover:text-safety-500 transition">
+          <Link href="/privacy" className="inline-flex items-center gap-1 hover:text-brand-500 transition">
             <FileText className="w-3.5 h-3.5" />
             Privacy Policy
           </Link>
-          <Link href="/terms" className="inline-flex items-center gap-1 hover:text-safety-500 transition">
+          <Link href="/terms" className="inline-flex items-center gap-1 hover:text-brand-500 transition">
             <FileText className="w-3.5 h-3.5" />
             Terms of Service
           </Link>
@@ -176,7 +176,7 @@ export default function AccountClient({ session }: Props) {
       {/* Email & Security Alerts */}
       <div className="glass-panel rounded-2xl p-6 space-y-4">
         <div className="flex items-center gap-3 pb-3 border-b border-storm-200 dark:border-white/[0.08]">
-          <div className="p-2 rounded-xl bg-safety-500/12 border border-safety-500/25 text-[#B83609] dark:text-[#FF773D]">
+          <div className="p-2 rounded-xl bg-brand-500/12 border border-brand-500/25 text-brand-700 dark:text-brand-400">
             <Mail className="w-5 h-5" />
           </div>
           <div>
@@ -226,7 +226,7 @@ export default function AccountClient({ session }: Props) {
               type="checkbox"
               checked={emailAlerts}
               onChange={(e) => setEmailAlerts(e.target.checked)}
-              className="accent-[#C2410C]"
+              className="accent-brand-700"
             />
             <span>Send security email alerts on sign-in and sign-out</span>
           </label>
@@ -243,7 +243,7 @@ export default function AccountClient({ session }: Props) {
       {/* Change Password */}
       <div className="glass-panel rounded-2xl p-6 space-y-4">
         <div className="flex items-center gap-3 pb-3 border-b border-storm-200 dark:border-white/[0.08]">
-          <div className="p-2 rounded-xl bg-safety-500/12 border border-safety-500/25 text-[#B83609] dark:text-[#FF773D]">
+          <div className="p-2 rounded-xl bg-brand-500/12 border border-brand-500/25 text-brand-700 dark:text-brand-400">
             <KeyRound className="w-5 h-5" />
           </div>
           <div>

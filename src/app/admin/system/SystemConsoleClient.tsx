@@ -160,7 +160,7 @@ export default function SystemConsoleClient({
             <span className="text-[11px] font-bold uppercase tracking-wider text-storm-500">
               Row-Level Security
             </span>
-            <ShieldCheck className="w-4 h-4 text-safety-500" />
+            <ShieldCheck className="w-4 h-4 text-brand-500" />
           </div>
           <div className="text-lg font-extrabold text-storm-900 dark:text-white">Enforced</div>
           <p className="text-xs text-storm-500 dark:text-storm-400">
@@ -173,7 +173,7 @@ export default function SystemConsoleClient({
             <span className="text-[11px] font-bold uppercase tracking-wider text-storm-500">
               Rate Limiting
             </span>
-            <Activity className="w-4 h-4 text-safety-500" />
+            <Activity className="w-4 h-4 text-brand-500" />
           </div>
           <div className="text-lg font-extrabold text-storm-900 dark:text-white">Active Guard</div>
           <p className="text-xs text-storm-500 dark:text-storm-400">
@@ -186,7 +186,7 @@ export default function SystemConsoleClient({
             <span className="text-[11px] font-bold uppercase tracking-wider text-storm-500">
               Storage Engine
             </span>
-            <Database className="w-4 h-4 text-safety-500" />
+            <Database className="w-4 h-4 text-brand-500" />
           </div>
           <div className="text-lg font-extrabold text-storm-900 dark:text-white uppercase">
             {storageMode}
@@ -200,7 +200,7 @@ export default function SystemConsoleClient({
       {canManageBackups && <div className="glass-panel p-6 rounded-2xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-storm-200 dark:border-white/[0.08] pb-4">
           <div className="flex items-center gap-2.5">
-            <Database className="w-5 h-5 text-safety-500" />
+            <Database className="w-5 h-5 text-brand-500" />
             <div>
               <h2 className="text-base font-bold text-storm-900 dark:text-white">Database Backups & Restore</h2>
               <p className="text-xs text-storm-500 dark:text-storm-400">
@@ -213,7 +213,7 @@ export default function SystemConsoleClient({
             <a
               href="/api/admin/backup"
               download
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-safety-500 hover:bg-safety-600 text-white text-xs font-bold shadow-xs transition"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-xs transition"
             >
               <Download className="w-3.5 h-3.5" />
               Download Backup (.JSON)
@@ -223,7 +223,7 @@ export default function SystemConsoleClient({
               {loadingRestore ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Upload className="w-3.5 h-3.5 text-safety-500" />
+                <Upload className="w-3.5 h-3.5 text-brand-500" />
               )}
               <span>Restore Backup</span>
               <input
@@ -241,7 +241,7 @@ export default function SystemConsoleClient({
       {/* Backend API Keys Management */}
       <div className="glass-panel p-6 rounded-2xl space-y-4">
         <div className="flex items-center gap-2.5">
-          <KeyRound className="w-5 h-5 text-safety-500" />
+          <KeyRound className="w-5 h-5 text-brand-500" />
           <div>
             <h2 className="text-base font-bold text-storm-900 dark:text-white">Backend API Keys</h2>
             <p className="text-xs text-storm-500 dark:text-storm-400">
@@ -256,12 +256,12 @@ export default function SystemConsoleClient({
             placeholder="Key label (e.g. ERP Payroll Sync)"
             value={keyLabel}
             onChange={(e) => setKeyLabel(e.target.value)}
-            className="flex-1 px-3 py-2 text-xs bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
+            className="flex-1 px-3 py-2 text-xs bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-xl text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
           <button
             type="submit"
             disabled={loadingKey}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-matte-900 hover:bg-matte-800 dark:bg-safety-500 dark:hover:bg-safety-600 text-white rounded-xl text-xs font-bold transition disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-matte-900 hover:bg-matte-800 dark:bg-brand-500 dark:hover:bg-brand-600 text-white rounded-xl text-xs font-bold transition disabled:opacity-50"
           >
             {loadingKey ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
             Generate API Key
@@ -269,8 +269,8 @@ export default function SystemConsoleClient({
         </form>
 
         {newRawKey && (
-          <div className="p-4 rounded-xl bg-safety-500/10 border border-safety-500/30 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-safety-600 dark:text-safety-400">
+          <div className="p-4 rounded-xl bg-brand-500/10 border border-brand-500/30 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-brand-600 dark:text-brand-400">
               <span>Copy Your New Backend API Key (Shown Only Once)</span>
               <button onClick={() => setNewRawKey(null)}>
                 <X className="w-4 h-4" />
@@ -286,7 +286,7 @@ export default function SystemConsoleClient({
                   setCopiedKey(true);
                   setTimeout(() => setCopiedKey(false), 2500);
                 }}
-                className="px-3 py-2 rounded-lg bg-safety-500 text-white text-xs font-bold inline-flex items-center gap-1"
+                className="px-3 py-2 rounded-lg bg-brand-500 text-white text-xs font-bold inline-flex items-center gap-1"
               >
                 {copiedKey ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedKey ? 'Copied' : 'Copy'}
@@ -353,7 +353,7 @@ export default function SystemConsoleClient({
         {/* Built-in Analytics */}
         <div className="glass-panel p-6 rounded-2xl space-y-4">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-safety-500" />
+            <BarChart3 className="w-5 h-5 text-brand-500" />
             <h2 className="text-base font-bold text-storm-900 dark:text-white">Platform Analytics</h2>
           </div>
 
@@ -366,7 +366,7 @@ export default function SystemConsoleClient({
             </div>
             <div className="p-3 rounded-xl bg-storm-100/70 dark:bg-matte-850 border border-storm-200 dark:border-white/[0.08]">
               <span className="text-[10px] uppercase font-bold text-storm-500 block">Check-Ins</span>
-              <span className="text-xl font-extrabold text-safety-500">{analyticsStats.checkIns}</span>
+              <span className="text-xl font-extrabold text-brand-500">{analyticsStats.checkIns}</span>
             </div>
             <div className="p-3 rounded-xl bg-storm-100/70 dark:bg-matte-850 border border-storm-200 dark:border-white/[0.08]">
               <span className="text-[10px] uppercase font-bold text-storm-500 block">Geo Blocks</span>
@@ -384,7 +384,7 @@ export default function SystemConsoleClient({
                 {analyticsStats.topRoutes.map(([route, count]) => (
                   <div key={route} className="flex items-center justify-between font-mono text-[11px]">
                     <span className="text-storm-700 dark:text-storm-300 truncate">{route}</span>
-                    <span className="font-bold text-safety-500">{count} hits</span>
+                    <span className="font-bold text-brand-500">{count} hits</span>
                   </div>
                 ))}
               </div>
@@ -396,7 +396,7 @@ export default function SystemConsoleClient({
         <div className="glass-panel p-6 rounded-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-safety-500" />
+              <AlertTriangle className="w-5 h-5 text-brand-500" />
               <h2 className="text-base font-bold text-storm-900 dark:text-white">
                 Error Tracking ({errorLogs.length})
               </h2>

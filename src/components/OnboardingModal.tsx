@@ -115,7 +115,7 @@ export default function OnboardingModal({ session, openRequest = 0 }: Props) {
         className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-storm-600 dark:text-storm-300 hover:text-storm-900 dark:hover:text-white bg-storm-100/70 dark:bg-matte-850/90 border border-storm-200 dark:border-white/[0.08] transition"
       >
         <span className="flex items-center gap-2">
-          <BookOpen className="w-3.5 h-3.5 text-safety-500" />
+          <BookOpen className="w-3.5 h-3.5 text-brand-500" />
           Setup & Onboarding
         </span>
         <ArrowRight className="w-3 h-3 text-storm-400" />
@@ -135,7 +135,7 @@ export default function OnboardingModal({ session, openRequest = 0 }: Props) {
                 <div className="flex items-center gap-3">
                   <BrandMark variant="auto" size={40} className="h-10 w-10" />
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-safety-600 dark:text-safety-400">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-brand-600 dark:text-brand-400">
                       Workspace Onboarding
                     </span>
                     <h3 className="text-lg font-extrabold text-storm-900 dark:text-white">
@@ -166,20 +166,20 @@ export default function OnboardingModal({ session, openRequest = 0 }: Props) {
                         key={step.title}
                         href={step.href}
                         onClick={handleComplete}
-                        className="flex items-start gap-3 p-3.5 rounded-2xl bg-storm-100/70 dark:bg-matte-850/90 hover:border-safety-500/40 border border-storm-200 dark:border-white/[0.08] transition group"
+                        className="flex items-start gap-3 p-3.5 rounded-2xl bg-storm-100/70 dark:bg-matte-850/90 hover:border-brand-500/40 border border-storm-200 dark:border-white/[0.08] transition group"
                       >
-                        <div className="p-2 rounded-xl bg-safety-500/12 border border-safety-500/25 text-safety-500 shrink-0">
+                        <div className="p-2 rounded-xl bg-brand-500/12 border border-brand-500/25 text-brand-500 shrink-0">
                           <Icon className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h4 className="text-xs font-bold text-storm-900 dark:text-white group-hover:text-safety-500 transition">
+                          <h4 className="text-xs font-bold text-storm-900 dark:text-white group-hover:text-brand-500 transition">
                             {step.title}
                           </h4>
                           <p className="text-[11px] text-storm-500 dark:text-storm-400 mt-0.5 leading-relaxed">
                             {step.desc}
                           </p>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-storm-400 group-hover:text-safety-500 shrink-0 mt-1" />
+                        <ArrowRight className="w-4 h-4 text-storm-400 group-hover:text-brand-500 shrink-0 mt-1" />
                       </Link>
                     );
                   })}
@@ -193,7 +193,7 @@ export default function OnboardingModal({ session, openRequest = 0 }: Props) {
                 <button
                   type="button"
                   onClick={handleComplete}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-safety-500 hover:bg-safety-600 text-white text-xs font-bold transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold transition"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Got It, Start Working

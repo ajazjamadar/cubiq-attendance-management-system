@@ -13,7 +13,7 @@ export default function TermsPage() {
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 space-y-6">
         <div className="site-card p-6 sm:p-10 space-y-8">
           <div className="space-y-2 border-b border-storm-200 dark:border-white/[0.08] pb-6">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-safety-600 dark:text-safety-400">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
               <Scale className="w-4 h-4" />
               Platform Terms
             </div>
@@ -27,7 +27,7 @@ export default function TermsPage() {
 
           <section className="space-y-3 text-sm text-storm-700 dark:text-storm-300 leading-relaxed">
             <h2 className="text-base font-bold text-storm-900 dark:text-white flex items-center gap-2">
-              <FileCheck2 className="w-4 h-4 text-safety-500" />
+              <FileCheck2 className="w-4 h-4 text-brand-500" />
               1. Authorized Use
             </h2>
             <p>
@@ -37,7 +37,7 @@ export default function TermsPage() {
 
           <section className="space-y-3 text-sm text-storm-700 dark:text-storm-300 leading-relaxed">
             <h2 className="text-base font-bold text-storm-900 dark:text-white flex items-center gap-2">
-              <Clock className="w-4 h-4 text-safety-500" />
+              <Clock className="w-4 h-4 text-brand-500" />
               2. Attendance & Payroll Accuracy
             </h2>
             <p>
@@ -47,7 +47,7 @@ export default function TermsPage() {
 
           <section className="space-y-3 text-sm text-storm-700 dark:text-storm-300 leading-relaxed">
             <h2 className="text-base font-bold text-storm-900 dark:text-white flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-safety-500" />
+              <ShieldAlert className="w-4 h-4 text-brand-500" />
               3. Acceptable Conduct & Rate Limits
             </h2>
             <p>

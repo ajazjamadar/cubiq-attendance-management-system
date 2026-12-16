@@ -515,7 +515,7 @@ export default function PayrollManagerClient({
                 htmlFor="payroll-period"
                 className="text-xs font-semibold text-storm-600 dark:text-[#A3AAB7] flex items-center gap-1.5"
               >
-                <Calendar className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+                <Calendar className="w-4 h-4 text-brand-700 dark:text-brand-400" />
                 <span>Pay period</span>
               </label>
               <input
@@ -564,7 +564,7 @@ export default function PayrollManagerClient({
                 {runActionLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Unlock className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+                  <Unlock className="w-4 h-4 text-brand-700 dark:text-brand-400" />
                 )}
                 <span>Reopen Finalized Run</span>
               </button>
@@ -604,7 +604,7 @@ export default function PayrollManagerClient({
       )}
 
       {activeFinalizedRun && (
-        <div className="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 border-l-4 border-[#FF661F]">
+        <div className="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 border-l-4 border-brand-400">
           <div className="text-xs">
             <span className="font-bold text-storm-900 dark:text-[#F4F5F7]">
               Payroll Run {activeFinalizedRun.run_id}: {activeFinalizedRun.status}
@@ -690,7 +690,7 @@ export default function PayrollManagerClient({
               unresolvedIssues.length > 0 ? (
                 <Link
                   href="/admin/attendance"
-                  className="text-xs font-semibold text-[#B83609] dark:text-[#FF773D] hover:underline"
+                  className="text-xs font-semibold text-brand-700 dark:text-brand-400 hover:underline"
                 >
                   Review
                 </Link>
@@ -707,7 +707,7 @@ export default function PayrollManagerClient({
         >
           <div className="p-4 sm:px-5 border-b border-storm-200 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D] shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
               <div>
                 <h2
                   id="unresolved-issues-heading"
@@ -748,7 +748,7 @@ export default function PayrollManagerClient({
                     href={`/admin/attendance?date=${encodeURIComponent(rec.date)}&location=${encodeURIComponent(
                       empLocationMap.get(rec.employee_id)?.location_id || 'ALL'
                     )}`}
-                    className="inline-flex items-center gap-1 font-semibold text-[#B83609] dark:text-[#FF773D] hover:underline shrink-0"
+                    className="inline-flex items-center gap-1 font-semibold text-brand-700 dark:text-brand-400 hover:underline shrink-0"
                   >
                     <span>Inspect record</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -857,7 +857,7 @@ export default function PayrollManagerClient({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+            <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-5 py-3.5">Worker</th>
                 <th className="px-4 py-3.5">Monthly Pay (₹)</th>
@@ -892,7 +892,7 @@ export default function PayrollManagerClient({
                             {p.name}
                           </span>
                           {isManual && (
-                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-safety-500/15 text-[#9A2E07] dark:text-[#FFA075] border border-safety-500/30">
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-800 dark:text-brand-300 border border-brand-500/30">
                               Manual
                             </span>
                           )}
@@ -920,7 +920,7 @@ export default function PayrollManagerClient({
                       <td className="px-4 py-4 whitespace-nowrap text-center font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
                         {p.fullDays}d
                       </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-center font-mono text-xs font-bold text-[#9A2E07] dark:text-[#FFA075]">
+                      <td className="px-4 py-4 whitespace-nowrap text-center font-mono text-xs font-bold text-brand-800 dark:text-brand-300">
                         {p.halfDays}d
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-center font-mono text-xs font-bold text-red-700 dark:text-red-300">
@@ -929,7 +929,7 @@ export default function PayrollManagerClient({
                       <td className="px-4 py-4 whitespace-nowrap font-mono text-xs">
                         {p.otPayableMinutes > 0 ? (
                           <div>
-                            <span className="font-bold text-[#C2410C] dark:text-[#FF773D]">
+                            <span className="font-bold text-brand-700 dark:text-brand-400">
                               {formatMinutesAsHHMM(p.otPayableMinutes)} (+₹
                               {p.otAmountInr.toLocaleString('en-IN')})
                             </span>
@@ -969,7 +969,7 @@ export default function PayrollManagerClient({
                           onClick={() => setSelectedPayslip(p)}
                           className="btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
                         >
-                          <Receipt className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                          <Receipt className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                           <span>Payslip</span>
                         </button>
                       </td>
@@ -1022,7 +1022,7 @@ export default function PayrollManagerClient({
               )}
 
               {/* Worker Source Toggle */}
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-storm-100 dark:bg-[#121416] border border-storm-200 dark:border-white/[0.08]">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-storm-100 dark:bg-[#1C1D20] border border-storm-200 dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => {
@@ -1032,7 +1032,7 @@ export default function PayrollManagerClient({
                   disabled={employees.length === 0}
                   className={`flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition cursor-pointer ${
                     manualWorkerMode === 'EXISTING'
-                      ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                      ? 'bg-white dark:bg-[#22262C] text-brand-800 dark:text-brand-300 shadow-xs'
                       : 'text-storm-600 dark:text-[#A3AAB7]'
                   }`}
                 >
@@ -1043,7 +1043,7 @@ export default function PayrollManagerClient({
                   onClick={() => setManualWorkerMode('CUSTOM')}
                   className={`flex-1 min-h-[36px] rounded-lg text-xs font-semibold transition cursor-pointer ${
                     manualWorkerMode === 'CUSTOM'
-                      ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                      ? 'bg-white dark:bg-[#22262C] text-brand-800 dark:text-brand-300 shadow-xs'
                       : 'text-storm-600 dark:text-[#A3AAB7]'
                   }`}
                 >
@@ -1217,7 +1217,7 @@ export default function PayrollManagerClient({
                 <button
                   type="button"
                   onClick={handleRecalculateManual}
-                  className="btn-ghost text-xs text-[#B83609] dark:text-[#FF773D]"
+                  className="btn-ghost text-xs text-brand-700 dark:text-brand-400"
                 >
                   <Calculator className="w-3.5 h-3.5" />
                   <span>Auto-calculate deductions &amp; net pay</span>

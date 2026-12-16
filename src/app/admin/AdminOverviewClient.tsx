@@ -317,7 +317,7 @@ export default function AdminOverviewClient({
         actions={
           <>
             <Link href="/admin/payroll" className="btn-secondary">
-              <Banknote className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <Banknote className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <span>Payroll</span>
             </Link>
             <Link href="/admin/attendance" className="btn-primary">
@@ -427,7 +427,7 @@ export default function AdminOverviewClient({
       >
         <div className="p-4 sm:p-5 border-b border-storm-200 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D] shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div>
               <h2
                 id="needs-attention-heading"
@@ -508,7 +508,7 @@ export default function AdminOverviewClient({
             </div>
             <Link
               href="/admin/locations"
-              className="text-xs font-semibold text-[#B83609] dark:text-[#FF773D] hover:underline flex items-center gap-1"
+              className="text-xs font-semibold text-brand-700 dark:text-brand-400 hover:underline flex items-center gap-1"
             >
               Manage sites
               <ArrowRight className="w-3.5 h-3.5" />
@@ -522,7 +522,7 @@ export default function AdminOverviewClient({
               </div>
             ) : (
               <table className="w-full text-left text-sm">
-                <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+                <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
                   <tr>
                     <th className="px-5 py-3">Site</th>
                     <th className="px-4 py-3">Shift</th>
@@ -577,7 +577,7 @@ export default function AdminOverviewClient({
                 On-site check-ins for {dateScope}
               </p>
             </div>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-safety-500/12 text-[#9A2E07] dark:text-[#FFA075] border border-safety-500/30">
+            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-brand-500/12 text-brand-800 dark:text-brand-300 border border-brand-500/30">
               {scopedSupervisorLogs.length} logged
             </span>
           </div>
@@ -592,7 +592,7 @@ export default function AdminOverviewClient({
                 {scopedSupervisorLogs.map((sup) => (
                   <div
                     key={sup.attendance_id}
-                    className="p-3 bg-storm-50 dark:bg-[#121416] rounded-xl border border-storm-200 dark:border-white/[0.08] flex items-center justify-between gap-3 text-xs"
+                    className="p-3 bg-storm-50 dark:bg-[#1C1D20] rounded-xl border border-storm-200 dark:border-white/[0.08] flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="font-bold text-storm-900 dark:text-[#F4F5F7] truncate">
@@ -618,7 +618,7 @@ export default function AdminOverviewClient({
           <div className="p-4 border-t border-storm-200 dark:border-white/[0.08] bg-storm-50/70 dark:bg-white/[0.02]">
             <Link
               href={`/admin/attendance?tab=SUPERVISOR&date=${encodeURIComponent(dateScope)}`}
-              className="text-xs font-semibold text-[#B83609] dark:text-[#FF773D] hover:underline flex items-center justify-center gap-1"
+              className="text-xs font-semibold text-brand-700 dark:text-brand-400 hover:underline flex items-center justify-center gap-1"
             >
               View all supervisor attendance
               <ArrowRight className="w-3.5 h-3.5" />

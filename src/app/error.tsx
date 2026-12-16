@@ -29,7 +29,7 @@ export default function ErrorBoundary({
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-storm-50 dark:bg-matte-950 bg-industrial-grid text-storm-900 dark:text-storm-50">
       <div className="max-w-md w-full glass-panel rounded-3xl p-8 text-center space-y-6 relative overflow-hidden">
-        <div className="absolute top-0 left-0 right-0 h-1 bg-safety-500" />
+        <div className="absolute top-0 left-0 right-0 h-1 bg-brand-500" />
         <div className="w-16 h-16 mx-auto rounded-2xl bg-red-500/12 border border-red-500/30 flex items-center justify-center text-red-500">
           <AlertTriangle className="w-8 h-8" />
         </div>
@@ -54,7 +54,7 @@ export default function ErrorBoundary({
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <button
             onClick={() => reset()}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-xs font-bold shadow-xs transition"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-xs font-bold shadow-xs transition"
           >
             <RefreshCw className="w-4 h-4" />
             Try Again

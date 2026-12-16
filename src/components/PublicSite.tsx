@@ -8,17 +8,19 @@ export function PublicHeader({ home = false }: { home?: boolean }) {
   return (
     <header className="site-header">
       <div className="site-width site-header-inner">
-        <Link href="/" className="site-brand" aria-label="CUBIQ OPS home">
+        <Link href={home ? '#overview' : '/'} className="site-brand" aria-label="CUBIQ OPS home">
           <BrandMark size={34} />
           <span>CUBIQ<span className="site-brand-muted"> OPS</span></span>
         </Link>
         {home && (
           <nav className="site-nav" aria-label="Main navigation">
-            <a href="#features">Features</a>
+            <a href="#overview">Overview</a>
             <a href="#workspaces">Workspaces</a>
+            <a href="#features">Features</a>
           </nav>
         )}
         <div className="site-header-actions">
+          <InstallAppButton />
           <ThemeToggle />
           {home ? (
             <Link href="/login" className="site-button site-button-compact">Sign in <ArrowUpRight size={15} /></Link>
@@ -31,7 +33,7 @@ export function PublicHeader({ home = false }: { home?: boolean }) {
   );
 }
 
-export function PublicFooter({ home = false }: { home?: boolean }) {
+export function PublicFooter() {
   return (
     <footer className="site-footer">
       <div className="site-width site-footer-inner">
@@ -42,7 +44,6 @@ export function PublicFooter({ home = false }: { home?: boolean }) {
         <nav aria-label="Footer navigation">
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
-          {home && <InstallAppButton variant="outline" label="Install app" />}
         </nav>
         <span>© {new Date().getFullYear()} CUBIQ Interior &amp; Modular</span>
       </div>

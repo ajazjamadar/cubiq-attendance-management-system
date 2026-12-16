@@ -21,7 +21,7 @@ export default function PageHeader({
     >
       <div className="min-w-0 flex-1 basis-64 space-y-1">
         {eyebrow && (
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#B83609] dark:text-[#FF773D]">
+          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-400">
             {eyebrow}
           </div>
         )}

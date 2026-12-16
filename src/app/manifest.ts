@@ -6,28 +6,31 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'CUBIQ OPS',
     description:
       'Site Attendance, Geofence Verification & Payroll Platform for CUBIQ Interior & Modular',
+    id: '/',
+    scope: '/',
     start_url: '/',
     display: 'standalone',
-    background_color: '#121416',
-    theme_color: '#C2410C',
-    orientation: 'portrait-primary',
+    background_color: '#1C1D20',
+    theme_color: '#17458F',
+    prefer_related_applications: false,
     icons: [
       {
-        src: '/brand/cubiq-symbol-light.svg',
-        sizes: 'any',
-        type: 'image/svg+xml',
-      },
-      {
-        src: '/logo.png',
+        src: '/brand/cubiq-192.png',
         sizes: '192x192',
         type: 'image/png',
-        purpose: 'maskable',
+        purpose: 'any',
       },
       {
-        src: '/logo-square.png',
+        src: '/brand/cubiq-512.png',
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
+      },
+      {
+        src: '/brand/cubiq-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
       },
     ],
   };

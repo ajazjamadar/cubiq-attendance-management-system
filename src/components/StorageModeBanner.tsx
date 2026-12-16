@@ -34,9 +34,9 @@ export default function StorageModeBanner({ mode }: StorageModeBannerProps) {
       <div className="px-4 py-2 border-b border-storm-200 dark:border-white/[0.08] bg-storm-100/80 dark:bg-matte-900/80 backdrop-blur-md text-xs flex items-center justify-between text-storm-800 dark:text-storm-200 transition-colors">
         <div className="flex items-center gap-2 max-w-4xl">
           {isPostgres || isSheets ? (
-            <CheckCircle2 className="w-4 h-4 text-safety-500 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-brand-500 shrink-0" />
           ) : (
-            <HardDrive className="w-4 h-4 text-safety-500 shrink-0" />
+            <HardDrive className="w-4 h-4 text-brand-500 shrink-0" />
           )}
           <span className="font-semibold">{title}</span>
           <span className="hidden sm:inline text-storm-500 dark:text-storm-400">• {subtitle}</span>
@@ -46,7 +46,7 @@ export default function StorageModeBanner({ mode }: StorageModeBannerProps) {
           {isFile && (
             <button
               onClick={() => setShowDetails(true)}
-              className="font-semibold text-safety-600 dark:text-safety-400 hover:underline flex items-center gap-0.5"
+              className="font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-0.5"
             >
               SQL Setup <ChevronRight className="w-3 h-3" />
             </button>
@@ -66,7 +66,7 @@ export default function StorageModeBanner({ mode }: StorageModeBannerProps) {
           <div className="glass-modal rounded-2xl max-w-lg w-full p-6">
             <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <div className="flex items-center gap-2">
-                <Database className="w-5 h-5 text-safety-500" />
+                <Database className="w-5 h-5 text-brand-500" />
                 <h3 className="font-bold text-storm-900 dark:text-white">Database Configuration Guide</h3>
               </div>
               <button
@@ -97,7 +97,7 @@ export default function StorageModeBanner({ mode }: StorageModeBannerProps) {
             <div className="mt-6 flex justify-end">
               <button
                 onClick={() => setShowDetails(false)}
-                className="px-4 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-sm font-semibold transition"
+                className="px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-sm font-semibold transition"
               >
                 Got it
               </button>

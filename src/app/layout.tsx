@@ -6,8 +6,8 @@ import ErrorTrackerInit from '@/components/ErrorTrackerInit';
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f8f7f4' },
-    { media: '(prefers-color-scheme: dark)', color: '#151513' },
+    { media: '(prefers-color-scheme: light)', color: '#f3f5f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#1C1D20' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: '/brand/cubiq-symbol-light.svg', type: 'image/svg+xml' },
-      { url: '/logo.png', sizes: '192x192', type: 'image/png' },
+      { url: '/brand/cubiq-192.png', sizes: '192x192', type: 'image/png' },
     ],
     apple: [{ url: '/logo.png', sizes: '180x180', type: 'image/png' }],
   },
@@ -74,9 +74,25 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <script
           dangerouslySetInnerHTML={{
             __html: `
+              // Capture Chrome's one-use event even before React hydrates.
+              window.addEventListener('beforeinstallprompt', function (event) {
+                event.preventDefault();
+                window.cubiqInstallPrompt = event;
+                window.cubiqInstalled = false;
+              });
+              window.addEventListener('appinstalled', function () {
+                window.cubiqInstallPrompt = undefined;
+                window.cubiqInstalled = true;
+              });
+              if ('serviceWorker' in navigator && window.isSecureContext) {
+                navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function (error) {
+                  console.warn('CUBIQ app registration failed', error);
+                });
+              }
               try {
                 const stored = localStorage.getItem('cubic_theme');
                 if (stored === 'dark' || (!stored && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -89,7 +105,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="antialiased text-storm-900 dark:text-[#F4F5F7] bg-storm-50 dark:bg-[#121416] selection:bg-[#C2410C] selection:text-white transition-colors duration-200">
+      <body className="antialiased selection:bg-brand-700 selection:text-white transition-colors duration-200">
         <AnalyticsTracker />
         <ErrorTrackerInit />
         {children}

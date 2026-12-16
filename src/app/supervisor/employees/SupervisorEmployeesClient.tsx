@@ -90,7 +90,7 @@ export default function SupervisorEmployeesClient({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-panel p-5 rounded-2xl">
         <div>
           <div className="flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-safety-500" />
+            <MapPin className="w-4 h-4 text-brand-500" />
             <h2 className="font-bold text-storm-900 dark:text-white">
               {assignedLocation?.location_name || 'Assigned Site'}
             </h2>
@@ -127,7 +127,7 @@ export default function SupervisorEmployeesClient({
                   <tr key={emp.employee_id} className="hover:bg-storm-100/50 dark:hover:bg-matte-800/50 transition">
                     <td className="px-6 py-4">
                       <div className="font-bold text-storm-900 dark:text-white">{emp.name}</div>
-                      <span className="text-[11px] font-mono text-safety-600 dark:text-safety-400 font-semibold bg-safety-500/10 border border-safety-500/25 px-1.5 py-0.5 rounded">
+                      <span className="text-[11px] font-mono text-brand-600 dark:text-brand-400 font-semibold bg-brand-500/10 border border-brand-500/25 px-1.5 py-0.5 rounded">
                         {emp.employee_id}
                       </span>
                     </td>
@@ -177,7 +177,7 @@ export default function SupervisorEmployeesClient({
           <div className="glass-modal rounded-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-storm-200 dark:border-white/[0.08]">
               <div className="flex items-center gap-2">
-                <Edit2 className="w-5 h-5 text-safety-500" />
+                <Edit2 className="w-5 h-5 text-brand-500" />
                 <h3 className="font-bold text-storm-900 dark:text-white text-base">Edit Employee Details</h3>
               </div>
               <button
@@ -217,7 +217,7 @@ export default function SupervisorEmployeesClient({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
 
@@ -230,7 +230,7 @@ export default function SupervisorEmployeesClient({
                   required
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500 font-mono"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono"
                 />
               </div>
 
@@ -243,7 +243,7 @@ export default function SupervisorEmployeesClient({
                   required
                   value={editDesignation}
                   onChange={(e) => setEditDesignation(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-safety-500"
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
 
@@ -259,7 +259,7 @@ export default function SupervisorEmployeesClient({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-safety-500 hover:bg-safety-600 text-white rounded-xl text-sm font-semibold shadow-xs transition disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-sm font-semibold shadow-xs transition disabled:opacity-50"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                   Save Changes

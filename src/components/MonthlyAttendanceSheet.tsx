@@ -569,7 +569,7 @@ export default function MonthlyAttendanceSheet({
               onClick={() => setShowBulkSheetExport(true)}
               className="btn-secondary"
             >
-              <FileText className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <FileText className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <span>Download Bulk Sheet</span>
             </button>
             <button
@@ -585,7 +585,7 @@ export default function MonthlyAttendanceSheet({
               onClick={handleOpenPayslipFromSheet}
               className="btn-secondary"
             >
-              <Receipt className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <Receipt className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <span>Preview Payslip</span>
             </button>
             <button
@@ -601,14 +601,14 @@ export default function MonthlyAttendanceSheet({
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-storm-100 dark:bg-[#121416] border border-storm-200 dark:border-white/[0.08]">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-storm-100 dark:bg-[#1C1D20] border border-storm-200 dark:border-white/[0.08]">
             <button
               type="button"
               disabled={employees.length === 0}
               onClick={() => setSheetSourceMode('EXISTING')}
               className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-40 ${
                 sheetSourceMode === 'EXISTING'
-                  ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                  ? 'bg-white dark:bg-[#22262C] text-brand-800 dark:text-brand-300 shadow-xs'
                   : 'text-storm-600 dark:text-[#A3AAB7]'
               }`}
             >
@@ -619,7 +619,7 @@ export default function MonthlyAttendanceSheet({
               onClick={() => setSheetSourceMode('CUSTOM')}
               className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
                 sheetSourceMode === 'CUSTOM'
-                  ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                  ? 'bg-white dark:bg-[#22262C] text-brand-800 dark:text-brand-300 shadow-xs'
                   : 'text-storm-600 dark:text-[#A3AAB7]'
               }`}
             >
@@ -833,7 +833,7 @@ export default function MonthlyAttendanceSheet({
               onClick={() => handleBulkFill(false)}
               className="btn-secondary min-h-[36px] px-3 py-1 text-xs"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+              <Sparkles className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
               <span>Fill Mon–Sat</span>
             </button>
             <button
@@ -883,7 +883,7 @@ export default function MonthlyAttendanceSheet({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+            <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-4 py-3">Day</th>
                 <th className="px-3 py-3">Status</th>
@@ -914,7 +914,7 @@ export default function MonthlyAttendanceSheet({
                         <span
                           className={`text-[11px] font-semibold ${
                             row.isSunday
-                              ? 'text-[#B83609] dark:text-[#FF773D]'
+                              ? 'text-brand-700 dark:text-brand-400'
                               : 'text-storm-500 dark:text-[#A3AAB7]'
                           }`}
                         >
@@ -1011,14 +1011,14 @@ export default function MonthlyAttendanceSheet({
         </div>
 
         {/* Sticky Sheet Footer Summary & Primary Save */}
-        <div className="p-4 sm:px-5 border-t border-storm-200 dark:border-white/[0.08] bg-storm-50 dark:bg-[#121416] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 sm:px-5 border-t border-storm-200 dark:border-white/[0.08] bg-storm-50 dark:bg-[#1C1D20] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <span>
               Worked: <strong className="font-mono">{computed.totalWorkedHours}h</strong>
             </span>
             <span>
               Overtime:{' '}
-              <strong className="font-mono text-[#B83609] dark:text-[#FF773D]">
+              <strong className="font-mono text-brand-700 dark:text-brand-400">
                 {computed.totalOvertimeHours}h (₹{computed.overtimePay.toLocaleString('en-IN')})
               </strong>
             </span>
@@ -1036,7 +1036,7 @@ export default function MonthlyAttendanceSheet({
               onClick={handleOpenPayslipFromSheet}
               className="btn-secondary min-h-[40px] text-xs"
             >
-              <Receipt className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <Receipt className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <span>Generate Payslip</span>
             </button>
             <button

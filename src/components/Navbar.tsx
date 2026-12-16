@@ -66,7 +66,7 @@ export default function Navbar({ session }: NavbarProps) {
               <div className="flex flex-col">
                 <span className="font-bold text-base tracking-tight text-storm-900 dark:text-white flex items-center gap-1.5">
                   CUBIQ
-                  <span className="text-[10px] font-bold text-safety-600 dark:text-safety-400 bg-safety-500/12 border border-safety-500/25 px-1.5 py-0.5 rounded">
+                  <span className="text-[10px] font-bold text-brand-600 dark:text-brand-400 bg-brand-500/12 border border-brand-500/25 px-1.5 py-0.5 rounded">
                     OPS
                   </span>
                 </span>
@@ -86,11 +86,11 @@ export default function Navbar({ session }: NavbarProps) {
                     href={link.href}
                     className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition ${
                       isActive
-                        ? 'bg-safety-500/12 text-safety-600 dark:text-safety-400 border border-safety-500/25 font-semibold'
+                        ? 'bg-brand-500/12 text-brand-600 dark:text-brand-400 border border-brand-500/25 font-semibold'
                         : 'text-storm-600 dark:text-storm-300 hover:text-storm-900 dark:hover:text-white hover:bg-storm-100 dark:hover:bg-matte-800'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-safety-500' : 'text-storm-400'}`} />
+                    <Icon className={`w-4 h-4 ${isActive ? 'text-brand-500' : 'text-storm-400'}`} />
                     {link.label}
                   </Link>
                 );
@@ -104,7 +104,7 @@ export default function Navbar({ session }: NavbarProps) {
             <form action={logoutAction}>
               <button
                 type="submit"
-                className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-storm-700 dark:text-storm-200 hover:text-safety-600 dark:hover:text-safety-400 bg-white/80 dark:bg-matte-800/80 rounded-xl transition border border-storm-200 dark:border-white/10"
+                className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-storm-700 dark:text-storm-200 hover:text-brand-600 dark:hover:text-brand-400 bg-white/80 dark:bg-matte-800/80 rounded-xl transition border border-storm-200 dark:border-white/10"
                 title="Sign Out"
               >
                 <LogOut className="w-4 h-4" />

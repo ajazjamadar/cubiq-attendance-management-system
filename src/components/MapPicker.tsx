@@ -78,7 +78,7 @@ export default function MapPicker({
       const siteIcon = L.divIcon({
         className: 'custom-site-marker',
         html: `
-          <div style="background-color: #111317; color: #FF5A1F; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.4); border: 2px solid #FF5A1F;">
+          <div style="background-color: #111317; color: #4d8df5; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.4); border: 2px solid #4d8df5;">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
           </div>
         `,
@@ -93,8 +93,8 @@ export default function MapPicker({
       // Geofence Circle (Safety Orange)
       const circle = L.circle([initialLat, initialLng], {
         radius: radiusMeters,
-        color: '#FF5A1F',
-        fillColor: '#FF5A1F',
+        color: '#4d8df5',
+        fillColor: '#4d8df5',
         fillOpacity: 0.16,
         weight: 2,
         dashArray: '4, 6',

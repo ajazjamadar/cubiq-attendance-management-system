@@ -8,7 +8,7 @@ export default function PortalLoading() {
           <div className="h-7 w-56 rounded-lg bg-storm-200 dark:bg-matte-800" />
           <div className="h-4 w-80 max-w-full rounded-md bg-storm-200/70 dark:bg-matte-850" />
         </div>
-        <div className="h-9 w-36 rounded-xl bg-safety-500/20" />
+        <div className="h-9 w-36 rounded-xl bg-brand-500/20" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -12,18 +12,18 @@ export default function AuthFrame({
   children: React.ReactNode;
 }) {
   const illustration = portal === 'team'
-    ? { label: 'Team workspace', heading: 'Stay connected to your work site.', photo: '/hero-supervisor.jpg', icon: UsersRound }
+    ? { label: 'Team workspace', heading: 'Stay connected to your work site.', photo: '/site-check-in.webp', icon: UsersRound }
     : portal === 'admin'
-      ? { label: 'Admin workspace', heading: 'Manage attendance across your sites.', photo: '/hero-office.jpg', icon: ShieldCheck }
-      : { label: 'Master Administrator', heading: 'Manage access across CUBIQ OPS.', photo: '/hero-office.jpg', icon: KeyRound };
+      ? { label: 'Admin workspace', heading: 'Manage attendance across your sites.', photo: '/shift-review.webp', icon: ShieldCheck }
+      : { label: 'Master Administrator', heading: 'Manage access across CUBIQ OPS.', photo: '/shift-review.webp', icon: KeyRound };
   const Icon = illustration.icon;
   return (
-    <div className="cubiq-site">
+    <div className="cubiq-site auth-site">
       <PublicHeader />
       <main className="site-width auth-main" id="main-content">
         <div className="auth-frame">
           <div className="auth-image" aria-hidden="true">
-            <Image src={illustration.photo} alt="" fill sizes="(max-width: 800px) 1px, 470px" />
+            <Image src={illustration.photo} alt="" fill unoptimized />
             <div>
               <p className="site-kicker">{illustration.label}</p>
               <strong>{illustration.heading}</strong>

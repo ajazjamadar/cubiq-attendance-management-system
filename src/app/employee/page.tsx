@@ -31,7 +31,7 @@ export default async function EmployeePortalPage() {
 
       <section className="grid gap-4 sm:grid-cols-3" aria-label="My employee details">
         <div className="glass-panel flex items-start gap-3 rounded-2xl p-4">
-          <UserRound className="mt-0.5 h-5 w-5 text-[#C2410C]" aria-hidden="true" />
+          <UserRound className="mt-0.5 h-5 w-5 text-brand-700" aria-hidden="true" />
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-storm-500 dark:text-storm-400">Employee</p>
             <p className="mt-1 font-bold text-storm-900 dark:text-white">{employee.name}</p>
@@ -39,14 +39,14 @@ export default async function EmployeePortalPage() {
           </div>
         </div>
         <div className="glass-panel flex items-start gap-3 rounded-2xl p-4">
-          <MapPin className="mt-0.5 h-5 w-5 text-[#C2410C]" aria-hidden="true" />
+          <MapPin className="mt-0.5 h-5 w-5 text-brand-700" aria-hidden="true" />
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-storm-500 dark:text-storm-400">Assigned site</p>
             <p className="mt-1 font-bold text-storm-900 dark:text-white">{employee.location_name || employee.location_id}</p>
           </div>
         </div>
         <div className="glass-panel flex items-start gap-3 rounded-2xl p-4">
-          <CalendarCheck className="mt-0.5 h-5 w-5 text-[#C2410C]" aria-hidden="true" />
+          <CalendarCheck className="mt-0.5 h-5 w-5 text-brand-700" aria-hidden="true" />
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-storm-500 dark:text-storm-400">Attendance entries</p>
             <p className="mt-1 font-bold text-storm-900 dark:text-white">{records.length}</p>

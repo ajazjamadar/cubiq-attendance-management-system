@@ -14,7 +14,7 @@ export default function PrivacyPolicyPage() {
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 space-y-6">
         <div className="site-card p-6 sm:p-10 space-y-8">
           <div className="space-y-2 border-b border-storm-200 dark:border-white/[0.08] pb-6">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-safety-600 dark:text-safety-400">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
               <ShieldCheck className="w-4 h-4" />
               Legal & Compliance
             </div>
@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
 
           <section className="space-y-3 text-sm text-storm-700 dark:text-storm-300 leading-relaxed">
             <h2 className="text-base font-bold text-storm-900 dark:text-white flex items-center gap-2">
-              <FileText className="w-4 h-4 text-safety-500" />
+              <FileText className="w-4 h-4 text-brand-500" />
               1. Information We Collect
             </h2>
             <p>
@@ -52,7 +52,7 @@ export default function PrivacyPolicyPage() {
 
           <section className="space-y-3 text-sm text-storm-700 dark:text-storm-300 leading-relaxed">
             <h2 className="text-base font-bold text-storm-900 dark:text-white flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-safety-500" />
+              <MapPin className="w-4 h-4 text-brand-500" />
               2. Geolocation Usage
             </h2>
             <p>
@@ -62,7 +62,7 @@ export default function PrivacyPolicyPage() {
 
           <section className="space-y-3 text-sm text-storm-700 dark:text-storm-300 leading-relaxed">
             <h2 className="text-base font-bold text-storm-900 dark:text-white flex items-center gap-2">
-              <Lock className="w-4 h-4 text-safety-500" />
+              <Lock className="w-4 h-4 text-brand-500" />
               3. Security, Row-Level Access & Encryption
             </h2>
             <p>
@@ -72,11 +72,11 @@ export default function PrivacyPolicyPage() {
 
           <section className="space-y-3 text-sm text-storm-700 dark:text-storm-300 leading-relaxed">
             <h2 className="text-base font-bold text-storm-900 dark:text-white flex items-center gap-2">
-              <Database className="w-4 h-4 text-safety-500" />
+              <Database className="w-4 h-4 text-brand-500" />
               4. Data Retention, Backups & Account Deletion
             </h2>
             <p>
-              Authorized administrators may export, back up, or delete workforce and attendance logs directly from the Admin Console. Any authenticated user can delete their own account from the <Link href="/account" className="text-safety-600 dark:text-safety-400 font-semibold underline">Account Settings</Link> page.
+              Authorized administrators may export, back up, or delete workforce and attendance logs directly from the Admin Console. Any authenticated user can delete their own account from the <Link href="/account" className="text-brand-600 dark:text-brand-400 font-semibold underline">Account Settings</Link> page.
             </p>
           </section>
         </div>

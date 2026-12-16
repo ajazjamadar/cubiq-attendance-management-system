@@ -519,7 +519,7 @@ export default function AdminAttendanceClient({
               <ClipboardCheck className="w-4 h-4" />
               <span>Overtime to Review</span>
               {pendingOtCount > 0 && (
-                <span className="ml-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[#FF661F] text-[#111315]">
+                <span className="ml-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-brand-400 text-[#111315]">
                   {pendingOtCount}
                 </span>
               )}
@@ -533,7 +533,7 @@ export default function AdminAttendanceClient({
               <span>31-Day Monthly Sheet</span>
             </button>
             <Link href="/supervisor" className="btn-secondary">
-              <Compass className="w-4 h-4 text-[#C2410C] dark:text-[#FF773D]" />
+              <Compass className="w-4 h-4 text-brand-700 dark:text-brand-400" />
               <span>Field Portal</span>
             </Link>
             <button
@@ -601,7 +601,7 @@ export default function AdminAttendanceClient({
         <div
           role="tablist"
           aria-label="Attendance record type"
-          className="inline-flex items-center gap-1 bg-storm-100 dark:bg-[#121416] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]"
+          className="inline-flex items-center gap-1 bg-storm-100 dark:bg-[#1C1D20] p-1 rounded-xl border border-storm-200 dark:border-white/[0.08]"
         >
           <button
             type="button"
@@ -610,7 +610,7 @@ export default function AdminAttendanceClient({
             onClick={() => setActiveTab('EMPLOYEE')}
             className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
               activeTab === 'EMPLOYEE'
-                ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                ? 'bg-white dark:bg-[#22262C] text-brand-800 dark:text-brand-300 shadow-xs'
                 : 'text-storm-600 dark:text-[#A3AAB7] hover:text-storm-900 dark:hover:text-white'
             }`}
           >
@@ -624,7 +624,7 @@ export default function AdminAttendanceClient({
             onClick={() => setActiveTab('SUPERVISOR')}
             className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
               activeTab === 'SUPERVISOR'
-                ? 'bg-white dark:bg-[#22262C] text-[#9A2E07] dark:text-[#FFA075] shadow-xs'
+                ? 'bg-white dark:bg-[#22262C] text-brand-800 dark:text-brand-300 shadow-xs'
                 : 'text-storm-600 dark:text-[#A3AAB7] hover:text-storm-900 dark:hover:text-white'
             }`}
           >
@@ -704,7 +704,7 @@ export default function AdminAttendanceClient({
       <div className="glass-panel rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-storm-100/80 dark:bg-[#121416] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
+            <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-5 py-3.5">{activeTab === 'EMPLOYEE' ? 'Worker' : 'Supervisor'}</th>
                 <th className="px-4 py-3.5">Site</th>
@@ -755,7 +755,7 @@ export default function AdminAttendanceClient({
                         </td>
                         <td className="px-4 py-4 whitespace-nowrap text-xs font-mono font-semibold text-storm-900 dark:text-[#F4F5F7]">
                           <span className="inline-flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                            <Clock className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                             {rec.check_in}
                           </span>
                         </td>
@@ -774,7 +774,7 @@ export default function AdminAttendanceClient({
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-storm-200 dark:border-white/15 text-xs font-mono font-semibold hover:bg-storm-100 dark:hover:bg-white/[0.06] transition cursor-pointer"
                                 title="Inspect overtime calculation breakdown"
                               >
-                                <Eye className="w-3 h-3 text-[#C2410C] dark:text-[#FF773D]" />
+                                <Eye className="w-3 h-3 text-brand-700 dark:text-brand-400" />
                                 <span>{formatMinutesAsHHMM(displayOtMins)}</span>
                               </button>
                               {otEval.flags.length > 0 && (
@@ -863,7 +863,7 @@ export default function AdminAttendanceClient({
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-xs font-mono font-semibold text-storm-900 dark:text-[#F4F5F7]">
                         <span className="inline-flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-[#C2410C] dark:text-[#FF773D]" />
+                          <Clock className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
                           {rec.check_in}
                         </span>
                       </td>
@@ -1312,7 +1312,7 @@ export default function AdminAttendanceClient({
                 <span className="font-bold text-storm-900 dark:text-[#F4F5F7]">
                   Payable OT &amp; Amount
                 </span>
-                <span className="font-mono font-bold text-[#C2410C] dark:text-[#FF773D]">
+                <span className="font-mono font-bold text-brand-700 dark:text-brand-400">
                   {formatMinutesAsHHMM(inspectOt.evalResult.payableMinutes)} @{' '}
                   {inspectOt.evalResult.appliedHourlyRateInr !== null
                     ? `₹${inspectOt.evalResult.appliedHourlyRateInr}/hr = ₹${inspectOt.evalResult.payableAmountInr.toFixed(2)}`

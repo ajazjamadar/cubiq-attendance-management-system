@@ -153,11 +153,11 @@ export default function PayslipModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[780px] max-h-[92vh] flex flex-col rounded-2xl bg-storm-100 dark:bg-[#181B1F] border border-storm-200 dark:border-white/[0.12] shadow-2xl overflow-hidden"
+        className="w-full max-w-[780px] max-h-[92vh] flex flex-col rounded-2xl bg-storm-100 dark:bg-matte-800 border border-storm-200 dark:border-white/[0.12] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Control Toolbar (pinned, hidden when printing) */}
-        <div className="shrink-0 px-4 sm:px-6 py-3 bg-white dark:bg-[#181B1F] border-b border-storm-200 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+        <div className="shrink-0 px-4 sm:px-6 py-3 bg-white dark:bg-matte-800 border-b border-storm-200 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-storm-900 dark:text-[#F4F5F7]">
               Payslip Preview
@@ -201,7 +201,7 @@ export default function PayslipModal({
         <div className="flex-1 overflow-y-auto">
         {/* Optional Editable Overrides Panel (hidden when printing) */}
         {showCustomize && (
-          <div className="p-4 sm:px-6 bg-white dark:bg-[#121416] border-b border-storm-200 dark:border-white/[0.08] space-y-4">
+          <div className="p-4 sm:px-6 bg-white dark:bg-[#1C1D20] border-b border-storm-200 dark:border-white/[0.08] space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
                 <label className="block font-semibold text-storm-700 dark:text-[#A3AAB7] mb-1">
