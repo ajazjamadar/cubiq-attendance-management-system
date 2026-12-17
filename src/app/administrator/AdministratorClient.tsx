@@ -79,7 +79,7 @@ const MODULE_LINKS = [
   { href: '/admin/attendance', label: 'Attendance', desc: 'Logs, overtime & exports', icon: CalendarCheck },
   { href: '/admin/payroll', label: 'Payroll', desc: 'Payslips & finalized runs', icon: Banknote },
   { href: '/supervisor', label: 'Field portal', desc: 'Live supervisor check-in view', icon: Compass },
-  { href: '/admin/system', label: 'System & backups', desc: 'Backups, API keys & logs', icon: Sliders },
+  { href: '/admin/system', label: 'System & security', desc: 'Backups, API keys & logs', icon: Sliders },
 ];
 
 export default function AdministratorClient({

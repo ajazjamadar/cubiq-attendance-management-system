@@ -194,7 +194,9 @@ Select your name at the bottom of the sidebar to open **Account settings**. Unde
 
 Admins and Master Administrators can select **Attendance → Attendance export** for reports and CSV downloads. In **Work sites**, select **Mark completed** after closing all open employee and supervisor shifts. Completed sites stay in attendance history, exports and payroll. Select **Reopen** to allow new assignments and check-ins again.
 
-The Master Administrator workspace is at `/administrator`. Existing links to `/adminstrator` redirect to the new address. Master Administrators can also open the Admin workspace and manage backups.
+Admins can open **Platform analytics** for daily views, popular pages and device totals over the last 7 or 30 days. The dashboard counts repeat visits and uses Indian Standard Time. PostgreSQL reports cover the full period. Local file storage retains only the latest 1,000 events.
+
+The Master Administrator workspace is at `/administrator`. Existing links to `/adminstrator` redirect to the new address. Only Master Administrators can open **System & security**, manage API keys, read raw analytics and error logs, clear errors or manage database backups in the app. They can open the page-view dashboard from that console.
 
 ---
 

@@ -1,4 +1,5 @@
 import { closedSiteMessage, openShiftMessage, type SiteState } from './sites';
+import type { PageViewCount } from './page-views';
 import { Shift, validateCheckout, validateShift } from './shifts';
 import { Pool, PoolClient } from 'pg';
 import { parseIntoClientConfig } from 'pg-connection-string';
@@ -1070,6 +1071,21 @@ export async function sqlTouchApiKeyUsage(keyId: string): Promise<void> {
     new Date().toISOString(),
     keyId,
   ]);
+}
+
+export async function sqlPageViewCounts(since: string, until: string): Promise<PageViewCount[]> {
+  await initializeSqlTables();
+  // Event timestamps are stored as UTC ISO strings. Group the entire period, independent
+  // of the recent-event limit in the master console.
+  const result = await getPool().query<PageViewCount>(
+    `SELECT to_char(created_at::timestamptz AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
+            path, device_type AS device, count(*)::int AS views
+     FROM analytics_events
+     WHERE event_type = 'page_view' AND created_at >= $1 AND created_at <= $2
+     GROUP BY 1, 2, 3`,
+    [since, until]
+  );
+  return result.rows;
 }
 
 export async function sqlGetAnalyticsEvents(): Promise<AnalyticsEvent[]> {

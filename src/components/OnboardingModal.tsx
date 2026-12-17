@@ -10,6 +10,7 @@ import {
   Compass,
   MapPin,
   ShieldCheck,
+  BarChart3,
   Users,
   CalendarCheck,
   ArrowRight,
@@ -66,7 +67,7 @@ export default function OnboardingModal({ session, openRequest = 0 }: Props) {
     },
     {
       title: '2. Provision Site Supervisors',
-      desc: 'Create supervisor logins and link them to job sites with Row-Level Security.',
+      desc: 'Create supervisor logins and assign each supervisor to a work site.',
       href: '/admin/supervisors',
       icon: ShieldCheck,
     },
@@ -76,11 +77,16 @@ export default function OnboardingModal({ session, openRequest = 0 }: Props) {
       href: '/admin/attendance',
       icon: CalendarCheck,
     },
-    {
-      title: '4. Backups, API Keys, Analytics & Payroll',
-      desc: 'Download database backups, issue backend API keys, and run automated salary slips.',
+    session.role === 'ADMINISTRATOR' ? {
+      title: '4. System & security',
+      desc: 'Manage backups, API keys and error logs.',
       href: '/admin/system',
-      icon: Users,
+      icon: ShieldCheck,
+    } : {
+      title: '4. Platform analytics',
+      desc: 'See daily page views and which pages people visit most.',
+      href: '/admin/analytics',
+      icon: BarChart3,
     },
   ];
 

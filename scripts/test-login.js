@@ -86,7 +86,37 @@ async function checkSignIn(base, password, readDb) {
       return content;
     };
     const settings = await load('/account?tab=credentials');
+    for (const path of ['/api/errors', '/api/analytics']) {
+      const response = await fetch(new URL(path, base), options);
+      assert.equal(response.status, role === 'ADMINISTRATOR' ? 200 : 403, role + ' ' + path);
+    }
+    if (role === 'ADMIN') {
+      assert.ok(dashboard.includes('href="/admin/analytics"'));
+      assert.ok(!dashboard.includes('href="/admin/system"'));
+      const system = await fetch(new URL('/admin/system', base), options);
+      assert.ok(system.headers.get('location') === '/admin/analytics' ||
+        (await system.text()).includes('NEXT_REDIRECT;replace;/admin/analytics;'));
+      assert.equal((await fetch(new URL('/api/admin/backup', base), options)).status, 403);
+    }
+    if (role === 'ADMINISTRATOR') {
+      assert.ok(dashboard.includes('href="/admin/system"'));
+      const system = await load('/admin/system');
+      for (const item of ['Backend API Keys', 'Database Backups', 'Sample error log', 'href="/admin/analytics"']) {
+        assert.ok(system.includes(item), item);
+      }
+    }
     if (role === 'ADMIN' || role === 'ADMINISTRATOR') {
+      const week = await load('/admin/analytics');
+      const month = await load('/admin/analytics?days=30');
+      for (const period of [week, month]) {
+        assert.ok(period.includes('Daily page views') && period.includes('Most viewed pages'));
+        assert.ok(period.includes('Mobile browser') && period.includes('Other pages'));
+        assert.ok(!/Sample error log|Backend API Keys|PRIVATE_METADATA|private-route|Database Backups/.test(period));
+      }
+      assert.equal(week.match(/aria-label="[^"]* · \d+ views?"/g)?.length, 7);
+      assert.equal(month.match(/aria-label="[^"]* · \d+ views?"/g)?.length, 30);
+      assert.ok(!week.includes('Installed app') && month.includes('Installed app'));
+      assert.ok(!month.includes('Computer'));
       assert.ok(settings.includes('Search accounts'));
       const attendance = await load('/admin/attendance');
       assert.ok(attendance.includes('href="/admin/reports"'));
@@ -128,7 +158,7 @@ async function checkSignIn(base, password, readDb) {
       assert.ok((await load('/supervisor')).includes('Sample site 1'));
     } else {
       assert.ok(!settings.includes('Search accounts'));
-      for (const route of ['/admin/reports', '/admin/locations', '/admin/accounts']) {
+      for (const route of ['/admin/reports', '/admin/locations', '/admin/accounts', '/admin/system', '/admin/analytics']) {
         const denied = await fetch(new URL(route, base), options);
         assert.equal(new URL(denied.headers.get('location'), base).pathname, home);
       }
@@ -162,7 +192,7 @@ async function checkSignIn(base, password, readDb) {
     assert.equal(result.headers.get('set-cookie'), null);
     assert.match(await result.text(), /Invalid login ID or password/);
   }
-  console.log('Four roles, settings, exports, site completion, open shifts, reopening and sign-out passed.');
+  console.log('Four roles, analytics, system access, settings, exports, site completion, open shifts, reopening and sign-out passed.');
 }
 
 async function isolated() {
@@ -184,8 +214,20 @@ async function isolated() {
   users.push({ ...users[0], user_id: 'disabled', username: 'disabled', status: 'INACTIVE' },
     { ...users[0], user_id: 'unlinked', username: 'unlinked', employee_id: 'missing' });
   const db = path.join(dir, 'cubic_database.json');
+  const pageView = (daysAgo, device_type, path) => ({
+    event_id: randomUUID(), event_type: 'page_view', path, device_type, metadata: 'PRIVATE_METADATA',
+    created_at: new Date(Date.now() - daysAgo * 86400000).toISOString(),
+  });
   const shift = { date: '2026-10-02', check_in: '09:00:00', check_out: '-', latitude: 12, longitude: 77 };
   fs.writeFileSync(db, JSON.stringify({
+    analyticsEvents: [
+      pageView(0, 'mobile', '/admin/attendance'),
+      pageView(0, 'mobile', '/private-route'),
+      pageView(10, 'pwa', '/workspace'),
+      pageView(31, 'desktop', '/'),
+      { ...pageView(0, 'desktop', '/'), event_type: 'login' },
+    ],
+    errorLogs: [{ error_id: 'ERR1', source: 'SERVER', message: 'Sample error log', created_at: new Date().toISOString() }],
     users, employees: [{ employee_id: 'E1', name: 'Employee', designation: 'Worker', phone: '0000000000', location_id: 'S1', status: 'ACTIVE' }],
     locations: [1, 2, 3].map(n => ({
       location_id: 'S' + n, location_name: 'Sample site ' + n, address: 'Office', status: 'ACTIVE',

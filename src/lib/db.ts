@@ -1,4 +1,6 @@
 import { openShiftMessage, type SiteState } from './sites';
+import { summarizeViews, viewPeriod } from './page-views';
+import { getDateInTimeZone } from './date-utils';
 import { isOpenShift, validateCheckout, validateShift } from './shifts';
 import {
   User,
@@ -55,6 +57,7 @@ import {
   sqlRevokeApiKey,
   sqlTouchApiKeyUsage,
   sqlGetAnalyticsEvents,
+  sqlPageViewCounts,
   sqlRecordAnalyticsEvent,
   sqlGetErrorLogs,
   sqlRecordErrorLog,
@@ -944,6 +947,19 @@ export async function touchApiKeyUsage(keyId: string): Promise<void> {
     return;
   }
   await fileTouchApiKeyUsage(keyId);
+}
+
+export async function getPageViewReport(days: 7 | 30) {
+  const { since, until, dates } = viewPeriod(days);
+  const counts = getStorageMode() === 'postgres_sql'
+    ? await sqlPageViewCounts(since, until)
+    : (await fileGetAnalyticsEvents())
+        .filter(e => e.event_type === 'page_view' && e.created_at >= since && e.created_at <= until)
+        .map(e => ({
+          day: getDateInTimeZone('Asia/Kolkata', new Date(e.created_at)),
+          path: e.path, device: e.device_type || null, views: 1,
+        }));
+  return summarizeViews(dates, counts);
 }
 
 export async function getAnalyticsEvents(): Promise<AnalyticsEvent[]> {

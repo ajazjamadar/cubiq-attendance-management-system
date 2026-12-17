@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Banknote, Boxes, CalendarCheck, Compass, FileSpreadsheet, KeyRound, LogOut, MapPin, Menu, Settings, ShieldCheck, Sliders, UserRound, Users, X } from 'lucide-react';
+import { Banknote, BarChart3, Boxes, CalendarCheck, Compass, FileSpreadsheet, KeyRound, LogOut, MapPin, Menu, Settings, ShieldCheck, Sliders, UserRound, Users, X } from 'lucide-react';
 import { logoutAction } from '@/app/actions/auth';
 import type { AuthSession } from '@/types';
 import { formatRoleLabel, getRoleHome, isAdminOrHigher } from '@/lib/roles';
@@ -20,8 +20,9 @@ const adminLinks = [
   { href: '/admin/attendance', label: 'Attendance', short: 'Attendance', icon: CalendarCheck },
   { href: '/admin/payroll', label: 'Payroll', short: 'Payroll', icon: Banknote },
   { href: '/supervisor', label: 'Field portal', icon: Compass },
-  { href: '/admin/system', label: 'System & security', icon: Sliders },
 ];
+const analyticsLink = { href: '/admin/analytics', label: 'Platform analytics', icon: BarChart3 };
+const systemLink = { href: '/admin/system', label: 'System & security', icon: Sliders };
 
 const supervisorLinks = [
   { href: '/supervisor', label: 'Today’s attendance', short: 'Today', icon: CalendarCheck },
@@ -39,10 +40,11 @@ export default function AppShell({ session, children }: { session: AuthSession; 
   const isAdmin = isAdminOrHigher(session.role);
   const isMaster = session.role === 'ADMINISTRATOR';
   const isEmployee = session.role === 'EMPLOYEE';
-  const links = isAdmin ? (isMaster ? [...adminLinks, masterLink] : adminLinks)
+  const links: { href: string; label: string; short?: string; icon: typeof Boxes }[] = isAdmin
+    ? (isMaster ? [...adminLinks, systemLink, masterLink] : [...adminLinks, analyticsLink])
     : isEmployee ? employeeLinks : supervisorLinks;
   const current = pathname === '/admin/reports' ? '/admin/attendance' : pathname;
-  const active = [...links, accountLink].find((link) => link.href === current);
+  const active = [...links, accountLink, analyticsLink].find((link) => link.href === current);
   const workspace = pathname === '/administrator' ? 'Master Administrator'
     : pathname?.startsWith('/admin') ? 'Admin workspace'
       : pathname?.startsWith('/supervisor') ? 'Field workspace'

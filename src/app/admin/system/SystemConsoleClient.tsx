@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 
 interface Props {
-  canManageBackups: boolean;
   storageMode: string;
   initialApiKeys: Omit<ApiKeyRecord, 'key_hash'>[];
   analyticsEvents: AnalyticsEvent[];
@@ -34,7 +33,6 @@ interface Props {
 }
 
 export default function SystemConsoleClient({
-  canManageBackups,
   storageMode,
   initialApiKeys,
   analyticsEvents,
@@ -197,7 +195,7 @@ export default function SystemConsoleClient({
         </div>
       </div>
 
-      {canManageBackups && <div className="glass-panel p-6 rounded-2xl space-y-4">
+      <div className="glass-panel p-6 rounded-2xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-storm-200 dark:border-white/[0.08] pb-4">
           <div className="flex items-center gap-2.5">
             <Database className="w-5 h-5 text-brand-500" />
@@ -236,7 +234,7 @@ export default function SystemConsoleClient({
             </label>
           </div>
         </div>
-      </div>}
+      </div>
 
       {/* Backend API Keys Management */}
       <div className="glass-panel p-6 rounded-2xl space-y-4">
@@ -354,9 +352,10 @@ export default function SystemConsoleClient({
         <div className="glass-panel p-6 rounded-2xl space-y-4">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-brand-500" />
-            <h2 className="text-base font-bold text-storm-900 dark:text-white">Platform Analytics</h2>
+            <h2 className="text-base font-bold text-storm-900 dark:text-white">Recent activity</h2>
           </div>
 
+          <p className="text-xs text-storm-600 dark:text-storm-300">Based on the latest {analyticsEvents.length.toLocaleString('en-IN')} events.</p>
           <div className="grid grid-cols-3 gap-3 text-center">
             <div className="p-3 rounded-xl bg-storm-100/70 dark:bg-matte-850 border border-storm-200 dark:border-white/[0.08]">
               <span className="text-[10px] uppercase font-bold text-storm-500 block">Page Views</span>

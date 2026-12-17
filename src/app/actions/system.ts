@@ -1,6 +1,6 @@
 'use server';
 
-import { requireAdminSession, requireAdministratorSession } from '@/lib/rls';
+import { requireAdministratorSession } from '@/lib/rls';
 import { generateBackendApiKey, revokeBackendApiKey } from '@/lib/api-keys';
 import { clearErrorLogs, restoreDatabaseBackup } from '@/lib/db';
 import { DatabaseBackup } from '@/types';
@@ -8,7 +8,7 @@ import { revalidatePath } from 'next/cache';
 
 export async function createApiKeyAction(label: string) {
   try {
-    const session = await requireAdminSession();
+    const session = await requireAdministratorSession();
     if (!label || label.trim().length < 2) {
       return { success: false, error: 'API key label must be at least 2 characters.' };
     }
@@ -26,7 +26,7 @@ export async function createApiKeyAction(label: string) {
 
 export async function revokeApiKeyAction(keyId: string) {
   try {
-    await requireAdminSession();
+    await requireAdministratorSession();
     await revokeBackendApiKey(keyId);
     revalidatePath('/admin/system');
     return { success: true };
@@ -40,7 +40,7 @@ export async function revokeApiKeyAction(keyId: string) {
 
 export async function clearErrorLogsAction() {
   try {
-    await requireAdminSession();
+    await requireAdministratorSession();
     await clearErrorLogs();
     revalidatePath('/admin/system');
     return { success: true };

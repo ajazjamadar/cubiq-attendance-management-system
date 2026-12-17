@@ -3,7 +3,7 @@ import { getSession } from '@/lib/auth';
 import { getAnalyticsEvents } from '@/lib/db';
 import { checkRateLimit, getRequestClientIp } from '@/lib/rate-limit';
 import { trackEvent } from '@/lib/telemetry';
-import { isAdminOrHigher } from '@/lib/roles';
+import { isAdministrator } from '@/lib/roles';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
 
 export async function GET() {
   const session = await getSession();
-  if (!session || !isAdminOrHigher(session.role)) {
+  if (!session || !isAdministrator(session.role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
