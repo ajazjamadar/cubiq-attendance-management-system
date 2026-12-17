@@ -1,141 +1,96 @@
 import Image from 'next/image';
-import { ArrowDown, ChevronDown } from 'lucide-react';
+import Link from 'next/link';
+import { ClipboardCheck, Focus, Lightbulb, Ruler } from 'lucide-react';
 import { PublicFooter, PublicHeader } from '@/components/PublicSite';
+import { Environments, Heading, Tiles } from '@/components/PublicSections';
+import WorkplacePhoto from '@/components/WorkplacePhoto';
 import { getSession } from '@/lib/auth';
 import { getRoleHome } from '@/lib/roles';
 import styles from './about.module.css';
 
 const title = 'About CUBIQ Interior & Modular';
 const description = 'CUBIQ Interior & Modular designs and builds modern office interiors, modular furniture and custom workstations.';
+export const metadata = { title, description, openGraph: { title, description, url: '/about', type: 'website' } };
 
-export const metadata = {
-  title,
-  description,
-  openGraph: { title, description, url: '/about', type: 'website' },
-};
-
-const companyDetails = [
+const profiles = [
   {
-    title: 'What We Do',
-    items: [
-      'Corporate Office Interiors',
-      'Modular Office Furniture',
-      'Customized Workstations',
-      'Commercial Interior Solutions',
-      'Office Space Planning',
-      'Conference & Meeting Room Solutions',
-      'Executive Cabins & Office Partitions',
-      'Customized Furniture Solutions',
-      'Interior Project Execution & Installation',
+    id: 'founder', label: 'Leadership', name: 'Md Afnan', image: 'md-afnan', role: 'Founder & Chief Executive Officer',
+    paragraphs: [
+      'Md Afnan leads CUBIQ Interior & Modular. His focus is on creating functional workspaces, delivering quality interiors and improving how projects run.',
+      'He brings customer requirements, business development and project execution together, coordinating the teams responsible for each stage of an installation.',
     ],
   },
   {
-    title: 'Our Vision',
-    text: 'To become a trusted name in workspace and interior solutions by creating innovative, functional and inspiring environments that redefine the modern workplace.',
-  },
-  {
-    title: 'Our Mission',
-    text: 'To deliver high-quality, customized interior and modular solutions through thoughtful design, skilled craftsmanship, efficient execution and a customer-first approach.',
-  },
-  {
-    title: 'Our Core Values',
-    items: [
-      'Quality & Craftsmanship',
-      'Innovation & Functionality',
-      'Customer Commitment',
-      'Integrity & Transparency',
-      'Operational Excellence',
-      'Continuous Improvement',
+    id: 'technology', label: 'Technology & IT Operations', name: 'Md Ejazuddin Jamadar', image: 'md-ejazuddin-jamadar', role: 'Software & Platform Engineer',
+    paragraphs: [
+      'Ejazuddin oversees CUBIQ’s technology and IT operations. He develops and maintains internal software, manages cloud infrastructure and deployments, and automates routine tasks.',
+      'Through CUBIQ OPS, he focuses on building reliable, secure systems that simplify workforce management as the company grows.',
     ],
   },
 ];
 
 export default async function AboutPage() {
   const session = await getSession();
-
-  return (
-    <div className="cubiq-site">
-      <PublicHeader current="/about" workspaceHref={session ? getRoleHome(session.role) : undefined} />
-      <main id="main-content">
-        <section className={styles.hero} aria-labelledby="about-title">
-          <div className={`site-width ${styles.heroInner}`}>
-            <div>
-              <p className="site-kicker">About CUBIQ Interior &amp; Modular</p>
-              <h1 id="about-title">Building Spaces.<br /><span>Transforming Workplaces.</span></h1>
-              <p className={styles.intro}>
-                CUBIQ Interior &amp; Modular specializes in modern office environments, modular furniture,
-                workstations and customized interiors.
-              </p>
-              <a className={styles.jump} href="#founder">Meet our founder <ArrowDown size={17} aria-hidden /></a>
-            </div>
-            <Image className={styles.drawing} src="/about/workspace.svg" alt="" width={700} height={540} priority />
-          </div>
+  return <div className="cubiq-site">
+    <PublicHeader current="/about" workspaceHref={session ? getRoleHome(session.role) : undefined} />
+    <main id="main-content" className="ops-content">
+      <section className={styles.hero}>
+        <WorkplacePhoto scene="panorama" priority />
+        <div className="site-width site-intro">
+          <p className="site-kicker">CUBIQ Interior &amp; Modular</p>
+          <h1>Building better workspaces. Enabling smarter operations.</h1>
+          <p>CUBIQ brings together modular furniture, interior solutions and technology to support modern working environments.</p>
+        </div>
+      </section>
+      <section className="site-width site-section ops-pair">
+        <div className="ops-picture"><WorkplacePhoto scene="crew" /></div>
+        <div>
+          <Heading label="About the company" title="CUBIQ Interior & Modular" />
+          <p>We create contemporary offices that help people concentrate, collaborate and make good use of the space around them.</p>
+          <p>From modular workstations to executive cabins, our teams bring furniture, partitions and interior finishes together on-site. We plan each installation around the way the business uses its space.</p>
+        </div>
+      </section>
+      <section className="site-width site-section">
+        <Heading label="Our services" title="What we do." />
+        <Environments items={[
+          ['completed', 'Modular workstations', 'Adaptable desks and layouts for growing teams.'],
+          ['crew', 'Corporate interiors', 'Coordinated fit-outs for professional spaces.'],
+          ['cabin', 'Executive cabins', 'Private offices with purpose-built desks and storage.'],
+          ['conference', 'Meeting rooms', 'Furniture for presentations and team discussions.'],
+          ['cabin-install', 'Office furniture', 'Storage and work surfaces fitted to each room.'],
+          ['partitions', 'Modular partitions', 'Flexible divisions for focused and shared work.'],
+          ['plans', 'Site execution', 'Planning and coordination from drawings to installation.'],
+        ]} />
+      </section>
+      <div className="ops-band">
+        <section className="site-width site-section">
+          <Heading label="Vision & approach" title="Creating spaces that work better." text="We want workplaces to adapt as businesses grow, so people can stay productive and work together comfortably." />
+          <Tiles plain items={[
+            [Focus, 'Quality', 'Attention to every detail.'],
+            [Ruler, 'Functionality', 'Practical solutions for daily work.'],
+            [ClipboardCheck, 'Execution', 'Coordinated site operations.'],
+            [Lightbulb, 'Innovation', 'Technology that supports each team.'],
+          ]} />
         </section>
-
-        <section className={`site-width ${styles.company}`} aria-labelledby="company-title">
-          <div className={styles.copy}>
-            <h2 id="company-title">Creating spaces that work better, feel better and inspire more.</h2>
-            <p>
-              From individual workstations to complete office interiors, we combine contemporary design,
-              practical layouts and skilled craftsmanship. We plan each space around the people who use
-              it, helping teams work productively while reflecting the identity of their organization.
-            </p>
-            <p>
-              We use technology to coordinate projects from design through installation, making efficient
-              use of space and creating sustainable workplaces that can adapt as businesses grow.
-            </p>
-          </div>
-          <div className={styles.details}>
-            {companyDetails.map(({ title, items, text }) => (
-              <details key={title}>
-                <summary>{title}<ChevronDown size={20} aria-hidden /></summary>
-                {items ? (
-                  <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>
-                ) : <p>{text}</p>}
-              </details>
-            ))}
-          </div>
-        </section>
-
-        <section className={styles.founder} id="founder" aria-labelledby="founder-name">
-          <div className={`site-width ${styles.profile}`}>
-            <Image src="/about/md-afnan.webp" alt="Md Afnan" width={1100} height={1100} unoptimized />
-            <div className={styles.copy}>
-              <p className={`site-kicker ${styles.label}`}>Meet Our Founder</p>
-              <h2 id="founder-name">Md Afnan</h2>
-              <p className={styles.role}>Founder &amp; Chief Executive Officer — CUBIQ Interior &amp; Modular</p>
-              <p>
-                Md Afnan leads CUBIQ’s strategy, business development and operations. His vision is to
-                turn conventional offices into modern, functional spaces that inspire the people who work there.
-              </p>
-              <p>
-                He puts clients at the center of each project, emphasizing quality craftsmanship,
-                efficient execution and lasting relationships. Under his leadership, CUBIQ uses modern
-                technology to bring design and installation closer together and improve day-to-day operations.
-              </p>
-              <p>
-                His goal is to build a trusted workspace brand known for professionalism, consistent
-                quality and lasting value for businesses.
-              </p>
-              <p className={styles.motto}>Driven by vision. Defined by quality. Built on trust.</p>
-            </div>
-          </div>
-        </section>
-
-        <section className={`site-width site-card ${styles.developer}`} aria-labelledby="developer-name">
-          <Image src="/about/md-ejazuddin-jamadar.webp" alt="Md Ejazuddin Jamadar" width={112} height={112} unoptimized />
-          <div>
-            <p className={`site-kicker ${styles.label}`}>About the Developer</p>
-            <h2 id="developer-name">Md Ejazuddin Jamadar</h2>
-            <p className={styles.role}>Software &amp; Platform Engineer | IT &amp; Technical Operations</p>
-          </div>
-          <p className={styles.brief}>
-            Ejazuddin develops and maintains CUBIQ’s digital platforms. He manages cloud infrastructure
-            and security, improves application performance, automates business processes and provides technical support.
-          </p>
-        </section>
-      </main>
-      <PublicFooter />
-    </div>
-  );
+      </div>
+      {profiles.map(profile => <section className={'site-width site-section ' + styles.profile} id={profile.id} key={profile.id}>
+        <Image src={'/about/' + profile.image + '.webp'} alt={profile.name} width={460} height={460} unoptimized />
+        <div>
+          <Heading label={profile.label} title={profile.name} />
+          <strong>{profile.role}</strong>
+          {profile.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+        </div>
+      </section>)}
+      <section className="site-width site-section ops-pair">
+        <div>
+          <Heading label="About CUBIQ OPS" title="Technology built around our operations." />
+          <p>CUBIQ OPS is our internal workforce platform. It connects field teams, supervisors and management through a shared record of attendance, site verification, working hours and overtime.</p>
+          <p>With those records in one place, our teams can resolve missing entries and prepare payroll.</p>
+          <Link className="site-text-link" href="/features">Explore features →</Link>
+        </div>
+        <div className="ops-picture"><WorkplacePhoto scene="tablet" /></div>
+      </section>
+    </main>
+    <PublicFooter />
+  </div>;
 }

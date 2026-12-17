@@ -11,7 +11,7 @@ export default function PrivacyPolicyPage() {
   return (
     <div className="cubiq-site">
       <PublicHeader />
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 space-y-6">
+      <main id="main-content" className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 space-y-6">
         <div className="site-card p-6 sm:p-10 space-y-8">
           <div className="space-y-2 border-b border-storm-200 dark:border-white/[0.08] pb-6">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">

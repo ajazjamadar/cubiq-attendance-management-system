@@ -1,6 +1,6 @@
-import Image from 'next/image';
+import SiteHero from '@/components/SiteHero';
 import { redirect } from 'next/navigation';
-import { LockKeyhole } from 'lucide-react';
+import BrandMark from '@/components/BrandMark';
 import { SignInForm } from '@/components/AuthForms';
 import { PublicFooter, PublicHeader } from '@/components/PublicSite';
 import { getSession } from '@/lib/auth';
@@ -23,17 +23,11 @@ export default async function WorkspacePage({ searchParams }: {
       <PublicHeader current={SIGN_IN_PATH} />
       <main className="site-width auth-main" id="main-content">
         <div className="auth-frame">
-          <div className="auth-image" aria-hidden="true">
-            <Image src="/site-check-in.webp" alt="" fill priority unoptimized />
-            <div>
-              <p className="site-kicker">CUBIQ OPS</p>
-              <strong>Every site.<br />Every shift.</strong>
-            </div>
-          </div>
+          <SiteHero signIn />
           <section className="auth-content" aria-labelledby="auth-title">
-            <span className="site-icon"><LockKeyhole size={22} aria-hidden /></span>
+            <BrandMark size={46} />
             <h1 id="auth-title">Welcome back</h1>
-            <p className="auth-description">Sign in to open your workspace.</p>
+            <p className="auth-description">Sign in to your workspace.</p>
             <SignInForm next={next} loggedOut={searchParams.loggedOut === '1'} />
           </section>
         </div>

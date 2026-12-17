@@ -110,7 +110,7 @@ export default function InstallAppButton({ footer = false }: { footer?: boolean 
         onBlur={() => setHint('')} onKeyDown={event => { if (event.key === 'Escape') setHint(''); }}
         title="Install CUBIQ OPS">
         {busy ? <LoaderCircle size={16} aria-hidden className="animate-spin" /> : <Download size={16} aria-hidden />}
-        {footer ? 'Download app' : 'Install'}
+        {footer ? 'Download app' : 'Install App'}
       </button>
       {hint && <p className="install-hint" role="status">{hint}</p>}
     </div>

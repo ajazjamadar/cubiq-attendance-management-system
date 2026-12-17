@@ -1,11 +1,13 @@
 import { isActiveSite } from '@/lib/sites';
-import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, ChevronDown, Fingerprint, LockKeyhole, MapPinCheck, UserRoundCheck, ClipboardCheck, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, CalendarCheck, ChartNoAxesCombined, ClipboardList, Clock3, ClockAlert, FileLock2, Fingerprint, LockKeyhole, MapPinCheck, Timer, UsersRound, Wallet } from 'lucide-react';
 import { PublicFooter, PublicHeader } from '@/components/PublicSite';
 import SiteHero from '@/components/SiteHero';
-import InstallAppButton from '@/components/InstallAppButton';
-import { InstallCode, RefreshStats } from '@/components/HomeTools';
+import { Closing, Environments, Heading, InstallSection, Tiles, type Tile } from '@/components/PublicSections';
+import { Device, Tour } from '@/components/Previews';
+import WorkplacePhoto from '@/components/WorkplacePhoto';
+import HelpTopics from '@/components/HelpTopics';
+import { RefreshStats } from '@/components/HomeTools';
 import { getSession } from '@/lib/auth';
 import { getAllEmployees, getAllLocations, getAttendanceRecords } from '@/lib/db';
 import { getRoleHome, isAdminOrHigher } from '@/lib/roles';
@@ -13,18 +15,31 @@ import { getDateInTimeZone } from '@/lib/date-utils';
 import type { AuthSession } from '@/types';
 import styles from './home.module.css';
 
+export const metadata = {
+  title: { absolute: 'CUBIQ OPS | Workforce & Site Operations' },
+  description: 'Connect attendance, working hours, overtime and payroll preparation across CUBIQ Interior & Modular work sites.',
+};
+
 const steps = [
-  { icon: UserRoundCheck, title: 'Sign in', text: 'Enter your login ID and password to open your workspace.' },
-  { icon: MapPinCheck, title: 'Record each shift', text: 'Supervisors verify their location, check workers in and check them out when they leave.' },
-  { icon: ClipboardCheck, title: 'Review hours', text: 'Employees can see their shifts. Admins review hours and overtime before preparing payroll.' },
+  ['Sign in', 'Open your assigned workspace.'],
+  ['Verify location', 'Confirm your work site using GPS.'],
+  ['Record attendance', 'Check employees in and out.'],
+  ['Review working hours', 'Check the hours for each completed shift.'],
+  ['Review overtime', 'Resolve exceptions and review extra time.'],
+  ['Prepare payroll', 'Use reviewed attendance to prepare pay.'],
 ];
 
-const questions = [
-  ['How do I open my workspace?', 'Select Sign in and enter your login ID and password. Everyone uses the same form. Your account determines which workspace opens.'],
-  ['How do I recover my login details?', 'Contact your administrator for a new login ID or password. Your attendance history stays linked to your account.'],
-  ['Why does the app need my location?', 'The field portal uses GPS to check that a supervisor is at the assigned work site. Allow location access in your browser, then select Refresh GPS if the reading is out of date.'],
-  ['Can I have more than one shift in a day?', 'Yes. Your supervisor can select Check out next to your name, then Check in again when you return. Your attendance history shows each shift separately.'],
-  ['What if a check-out is missing?', 'Tell your supervisor or administrator the date and time you finished. They can close the open shift in the attendance log. Employees can view their own records but cannot change them.'],
+const capabilities: Tile[] = [
+  [CalendarCheck, 'Attendance management', 'Record arrivals and departures for each shift.'],
+  [MapPinCheck, 'GPS verification', 'Check each entry against the assigned site boundary.'],
+  [UsersRound, 'Workforce management', 'Organise employees by work site and job.'],
+  [Timer, 'Multiple shifts', 'Record a return to work as a separate shift.'],
+  [Clock3, 'Working hours', 'Review the time worked across completed shifts.'],
+  [ClipboardList, 'Overtime management', 'Review requests and approve eligible hours.'],
+  [ClockAlert, 'Attendance exceptions', 'Spot open shifts and missing check-outs.'],
+  [Wallet, 'Payroll preparation', 'Prepare pay from reviewed attendance.'],
+  [ChartNoAxesCombined, 'Reports', 'Filter and export attendance records.'],
+  [Fingerprint, 'Role-based access', 'Show each person the tools their role allows.'],
 ];
 
 async function SiteStats({ session }: { session: AuthSession }) {
@@ -56,75 +71,76 @@ export default async function PublicHomePage() {
   return (
     <div className="cubiq-site">
       <PublicHeader current="/" workspaceHref={workspaceHref} />
-      <main id="main-content" className={styles.home}>
+      <main id="main-content" className="ops-content">
         <SiteHero name={session?.name} workspaceHref={workspaceHref} />
         {session && <SiteStats session={session} />}
-        <section className={`site-width ${styles.section}`} aria-labelledby="process">
-          <p className="site-kicker">How it works</p>
-          <h2 id="process">From arrival to payroll</h2>
-          <ol className={styles.steps}>
-            {steps.map(({ icon: Icon, title, text }, i) => (
-              <li key={title}>
-                <div><Icon size={27} aria-hidden /><span>0{i + 1}</span></div>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ol>
+        <section className="site-width site-section">
+          <Heading label="Platform overview" title="One platform. Connected operations." text="Everything your workforce needs, from the first check-in to payroll preparation." />
+          <Tiles items={[
+            [CalendarCheck, 'Attendance', 'Record daily attendance with shift check-ins and check-outs.'],
+            [BriefcaseBusiness, 'Site operations', 'Verify the assigned work site using GPS.'],
+            [Clock3, 'Working hours', 'Review completed shifts and track overtime.'],
+            [Wallet, 'Payroll', 'Review payable hours and prepare employee payroll.'],
+          ]} />
         </section>
-
-        <section className={styles.preview} aria-labelledby="preview">
-          <div className={`site-width ${styles.section} ${styles.split}`}>
-            <div>
-              <p className="site-kicker">Product preview</p>
-              <h2 id="preview">One team, two views</h2>
-              <p>Supervisors record attendance on their phones. In the office, admins can see who arrived, which shifts are open and where a check-out is missing.</p>
-              <Link href="/features" className="site-text-link">Explore all features <ArrowRight size={16} aria-hidden /></Link>
-            </div>
-            <figure>
-              <div className={styles.devices}>
-                <Image className={styles.desktop} src="/previews/overview.webp" alt="Admin overview with attendance totals and open shifts" width={1390} height={890} unoptimized />
-                <Image className={styles.phone} src="/previews/field.webp" alt="Mobile supervisor view showing site verification and check-out" width={390} height={844} unoptimized />
-              </div>
-              <figcaption>Dashboard previews use sample data.</figcaption>
-            </figure>
+        <section className="site-width site-section">
+          <Heading label="Work environments" title="From the office floor to the management desk." text="CUBIQ OPS connects the people working on-site with the teams managing operations." />
+          <Environments items={[
+            ['workstations', 'Modular workstations', 'Track shifts as teams assemble and fit each desk.'],
+            ['cabin-install', 'Executive cabins', 'Coordinate the people fitting custom cabinetry and furniture.'],
+            ['crew', 'Corporate interiors', 'Review attendance throughout an office fit-out.'],
+            ['conference', 'Meeting rooms', 'Keep furniture installation teams on the same schedule.'],
+            ['tablet', 'Site operations', 'Share a clear record of the day with management.'],
+          ]} />
+        </section>
+        <section className="site-width site-section">
+          <Heading label="How it works" title="From arrival to payroll." />
+          <ol className="ops-timeline">{steps.map(([title, description], i) =>
+            <li key={title}><span>0{i + 1}</span><h3>{title}</h3><p>{description}</p></li>)}</ol>
+        </section>
+        <section className="ops-band">
+          <div className="site-width site-section ops-center">
+            <Heading label="Product experience" title="One connected workforce. Multiple perspectives." text="See what supervisors record on-site, what employees can review and how administrators prepare payroll." />
+            <Tour />
+            <Link href="/features" className="site-text-link">Explore All Features <ArrowRight size={16} aria-hidden /></Link>
           </div>
         </section>
-
-        <section className={`site-width ${styles.security}`} aria-label="Attendance safeguards">
-          <div><ShieldCheck aria-hidden /><h3>GPS verification</h3><p>Site boundaries help supervisors confirm location when recording attendance.</p></div>
-          <div><Fingerprint aria-hidden /><h3>Role-based access</h3><p>Supervisors manage their assigned sites. Employees see their own records.</p></div>
-          <div><LockKeyhole aria-hidden /><h3>Protected records</h3><p>Signed sessions and server checks restrict who can view or change attendance.</p></div>
-        </section>
-
-        <section className={styles.install} aria-labelledby="install">
-          <div className={`site-width ${styles.section}`}>
-            <div>
-              <p className="site-kicker">Install the app</p>
-              <h2 id="install">Take CUBIQ OPS to the site</h2>
-              <p>Scan the code to open the app on your phone. On iPhone, open it in Safari and choose Share, then Add to Home Screen.</p>
-              <InstallAppButton />
-            </div>
-            <InstallCode />
+        <section className="site-width site-section">
+          <Heading label="Core capabilities" title="Every working hour accounted for." />
+          <div className="ops-bento">
+            {capabilities.map(([Icon, title, description], i) => <article key={title} className="site-card">
+              <Icon size={23} aria-hidden /><h3>{title}</h3><p>{description}</p>
+              {i === 0 && <Device screen="hours" />}
+              {i === 1 && <div className="ops-picture"><WorkplacePhoto scene="attendance" /></div>}
+            </article>)}
           </div>
         </section>
-
-        <section id="faq" className={`site-width ${styles.section} ${styles.split}`} aria-labelledby="questions">
+        <section className="site-width site-section">
+          <Heading label="Security & reliability" title="Built with trust at its core." />
+          <Tiles plain items={[
+            [LockKeyhole, 'Secure authentication', 'A login ID and password protect workspace access.'],
+            [Fingerprint, 'Role-based permissions', 'Each account opens the tools assigned to its role.'],
+            [FileLock2, 'Protected records', 'Employees see their own records. Supervisors work within assigned sites.'],
+            [MapPinCheck, 'Location verification', 'A fresh GPS reading verifies the device at check-in and check-out.'],
+          ]} />
+        </section>
+        <section className="site-width site-section ops-pair">
+          <div className="ops-duo"><div className="ops-picture"><WorkplacePhoto scene="completed" /></div><div className="ops-picture"><WorkplacePhoto scene="plans" /></div></div>
           <div>
-            <p className="site-kicker">FAQ</p>
-            <h2 id="questions">Common questions</h2>
-          </div>
-          <div>
-            {questions.map(([question, answer]) => (
-              <details key={question}>
-                <summary>{question}<ChevronDown size={18} aria-hidden /></summary>
-                <p>{answer}</p>
-              </details>
-            ))}
+            <Heading label="About CUBIQ" title="We build workspaces. Technology connects our workforce." />
+            <p>CUBIQ Interior &amp; Modular creates modern offices with modular furniture, custom workstations and coordinated on-site installation.</p>
+            <p>CUBIQ OPS brings site operations, attendance, working hours and payroll preparation into one workspace.</p>
+            <Link href="/about" className="site-text-link">Discover CUBIQ <ArrowRight size={16} aria-hidden /></Link>
           </div>
         </section>
+        <div className="ops-band"><InstallSection /></div>
+        <section className="site-width site-section ops-faq" id="faq">
+          <div><Heading label="Frequently asked questions" title="Everything you need to know." /><Link href="/help" className="site-text-link">Visit the Help Centre →</Link></div>
+          <HelpTopics />
+        </section>
+        <Closing href={workspaceHref} />
       </main>
-      <PublicFooter home />
+      <PublicFooter />
     </div>
   );
 }

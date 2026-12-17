@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { useFormState, useFormStatus } from 'react-dom';
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from 'lucide-react';
@@ -41,7 +42,7 @@ export function SignInForm({ next, loggedOut }: { next: string | null; loggedOut
         </div>
         <SignInButton />
       </form>
-      <p className="auth-divider">Need access or a password reset? Contact your administrator.</p>
+      <p className="auth-divider"><Link href="/help#support" className="site-text-link">Need help signing in?</Link></p>
     </>
   );
 }

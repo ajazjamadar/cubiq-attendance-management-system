@@ -19,10 +19,10 @@ export function RefreshStats() {
 }
 
 export function InstallCode() {
-  const [url, setUrl] = useState('https://cubiq-attendance-management-system.vercel.app/');
+  const [url, setUrl] = useState('https://cubiq-attendance-management-system.vercel.app/install');
   useEffect(() => {
     if (window.location.protocol === 'https:' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-      setUrl(window.location.origin + '/');
+      setUrl(window.location.origin + '/install');
     }
   }, []);
   return (
