@@ -1,5 +1,7 @@
 'use server';
 
+import { isActiveSite, closedSiteMessage } from '@/lib/sites';
+
 import {
   createEmployee,
   updateEmployee,
@@ -44,7 +46,8 @@ export async function createEmployeeAction(formData: FormData) {
 
     const existingEmployees = await getAllEmployees();
     const location = await getLocationById(locationId);
-    const locationName = location ? location.location_name : 'Site';
+    if (!location || !isActiveSite(location)) return { success: false, error: closedSiteMessage };
+    const locationName = location.location_name;
 
     // Sequential CI25-001 employee ID format
     let maxSeq = 0;
@@ -116,6 +119,9 @@ export async function updateEmployeeAction(formData: FormData) {
     const [location, employees] = await Promise.all([getLocationById(locationId), getAllEmployees()]);
     const current = employees.find((employee) => employee.employee_id === employeeId);
     if (!current) return { success: false, error: 'Employee record not found.' };
+    if (!location || (!isActiveSite(location) && (locationId !== current.location_id || !isAdminOrHigher(session.role)))) {
+      return { success: false, error: closedSiteMessage };
+    }
     const canChangeStatus = isAdminOrHigher(session.role);
     const status = canChangeStatus ? requestedStatus || current.status : current.status;
 

@@ -167,11 +167,12 @@ npm install
 
 Copy `.env.example` to `.env.local`. Set `JWT_SECRET` and the initial credentials for both privileged roles.
 
-| Account | Environment variables | Sign-in page |
+| Account | Credentials | Default workspace |
 | --- | --- | --- |
-| Admin | `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | `/admin-login` |
-| Master Administrator | `MASTER_ADMIN_USERNAME`, `MASTER_ADMIN_PASSWORD` | `/administrator-login` |
-| Employees and supervisors | Provisioned by an Admin or Master Administrator | `/login` |
+| Admin | `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | `/admin` |
+| Master Administrator | `MASTER_ADMIN_USERNAME`, `MASTER_ADMIN_PASSWORD` | `/administrator` |
+| Supervisor | Issued by an Admin or Master Administrator | `/supervisor` |
+| Employee | Issued by an Admin or Master Administrator | `/employee` |
 
 Keep credentials in the hosting platform's environment settings or a git-ignored local environment file. Optional administrator email addresses are used for notifications.
 
@@ -181,11 +182,17 @@ Set `STORAGE_DRIVER=local` for a single-instance development server. The default
 
 Run `npm run dev` and open [localhost:3000](http://localhost:3000). For a production build, run `npm run build` followed by `npm start`.
 
-## Portal access
+After `npm run build`, run `npm run test:login` to check sign-in, role permissions and sign-out with a temporary local database.
+
+## Workspace access
+
+Select **Sign in** or open `/workspace` for any account. After sign-in, the server opens the default workspace for the account’s role. Links to protected pages return users to the requested page when their role allows it. Existing links to `/login`, `/admin-login` and `/administrator-login` redirect to the shared form.
 
 Employees and supervisors sign in with the login ID and password issued by an Admin or Master Administrator. Admins can issue employee credentials from the employee directory and create supervisor accounts from the supervisors page. Users contact their administrator for assistance with lost credentials.
 
-Open **Account credentials** in the sidebar to change a login ID and issue a new password. Admins manage employee and supervisor credentials. Master Administrators can manage credentials for all roles. A reset ends existing sessions and leaves the underlying employee ID, attendance records, and payroll history tied to the same account.
+Select your name at the bottom of the sidebar to open **Account settings**. Under **Account credentials**, admins can manage employee and supervisor credentials. Master Administrators can manage credentials for all roles. A reset ends existing sessions and leaves the underlying employee ID, attendance records, and payroll history tied to the same account.
+
+Admins and Master Administrators can select **Attendance → Attendance export** for reports and CSV downloads. In **Work sites**, select **Mark completed** after closing all open employee and supervisor shifts. Completed sites stay in attendance history, exports and payroll. Select **Reopen** to allow new assignments and check-ins again.
 
 The Master Administrator workspace is at `/administrator`. Existing links to `/adminstrator` redirect to the new address. Master Administrators can also open the Admin workspace and manage backups.
 
@@ -227,7 +234,7 @@ Returns system status, active database driver, latency, and resource metrics.
 1. Connect the [Neon Marketplace integration](https://vercel.com/marketplace/neon/neon) to the Vercel project. Select the existing database if you want to retain its data. Vercel supplies the PostgreSQL connection string, and the app selects PostgreSQL automatically on Vercel.
 2. Set `JWT_SECRET` and the privileged credentials from the table above in the Vercel environment. An explicit `NEXT_PUBLIC_APP_URL` is useful if you share links through a custom domain.
    To use a different PostgreSQL database while keeping the integration attached, set `CUBIQ_DATABASE_URL` as a server-side secret in the target environment. It takes priority over `DATABASE_URL`. Removing the override and redeploying restores the integration connection. Switching databases does not copy or synchronize records.
-3. Deploy and sign in through each privileged portal. The first database request runs migrations and provisions the initial accounts. Existing accounts are matched by the reserved initial ID or, when that ID is absent, by an unambiguous role match.
+3. Deploy and sign in at `/workspace` with each privileged account in turn. The first database request runs migrations and provisions the initial accounts. Existing accounts are matched by the reserved initial ID or, when that ID is absent, by an unambiguous role match.
 4. Remove the initial passwords from the deployment environment after verifying both accounts. The database keeps the password hashes. To rotate credentials through the environment later, supply the new values and set a new `BOOTSTRAP_CREDENTIALS_REVISION`.
 
 The app uses the standard `DATABASE_URL` from the Neon integration and supports Vercel-issued connection tokens. Email configuration is optional for notifications and sending credentials from the Master Administrator console. Google Sheets remains available outside Vercel with a persistent `CUBIQ_DATA_DIR` for local state. Backups containing account data require a Master Administrator session or an API key issued by an active Master Administrator.

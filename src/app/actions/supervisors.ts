@@ -1,5 +1,7 @@
 'use server';
 
+import { isActiveSite } from '@/lib/sites';
+
 import { randomBytes, randomUUID } from 'crypto';
 import { identityMatches, isValidNewPassword } from '@/lib/credential-bootstrap';
 
@@ -46,7 +48,8 @@ export async function createSupervisorAction(formData: FormData) {
     if (!isValidNewPassword(password)) {
       return { success: false, error: 'Use at least 12 characters and no more than 72 UTF-8 bytes.' };
     }
-    if (locationId && (await getLocationById(locationId))?.status !== 'ACTIVE') {
+    const site = locationId ? await getLocationById(locationId) : null;
+    if (locationId && (!site || !isActiveSite(site))) {
       return { success: false, error: 'Choose an active work site.' };
     }
 

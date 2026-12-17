@@ -1,4 +1,5 @@
-import { validateCheckout, validateShift } from './shifts';
+import { isActiveSite, closedSiteMessage, openShiftMessage, type SiteState } from './sites';
+import { isOpenShift, validateCheckout, validateShift } from './shifts';
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
@@ -208,9 +209,21 @@ export async function fileUpdateLocation(location: SiteLocation): Promise<void> 
   const db = readData();
   const idx = db.locations.findIndex((l) => l.location_id === location.location_id);
   if (idx !== -1) {
+    if (!isActiveSite(db.locations[idx])) throw new Error(closedSiteMessage);
     db.locations[idx] = { ...db.locations[idx], ...location };
     saveData(db);
   }
+}
+
+export async function fileSetSiteState(id: string, status: SiteState): Promise<void> {
+  await ensureFileInitialized();
+  const db = readData();
+  const site = db.locations.find(l => l.location_id === id);
+  if (!site) throw new Error('Site not found.');
+  if (status === 'COMPLETED' && [...db.attendance, ...db.supervisorAttendance]
+    .some(r => r.location_name === site.location_name && isOpenShift(r))) throw new Error(openShiftMessage);
+  site.status = status;
+  saveData(db);
 }
 
 export async function fileDeleteLocation(locationId: string): Promise<void> {
@@ -312,9 +325,10 @@ export async function fileGetAttendanceRecords(date?: string): Promise<Attendanc
   return [...db.attendance];
 }
 
-export async function fileRecordEmployeeCheckIn(record: AttendanceRecord): Promise<void> {
+export async function fileRecordEmployeeCheckIn(record: AttendanceRecord, siteId: string): Promise<void> {
   await ensureFileInitialized();
   const db = readData();
+  if (!db.locations.some(l => l.location_id === siteId && isActiveSite(l))) throw new Error(closedSiteMessage);
   validateShift(record, db.attendance);
   db.attendance.push(record);
   saveData(db);
@@ -370,10 +384,11 @@ export async function fileGetSupervisorAttendanceRecords(
 }
 
 export async function fileRecordSupervisorCheckIn(
-  record: SupervisorAttendanceRecord
+  record: SupervisorAttendanceRecord, siteId: string
 ): Promise<void> {
   await ensureFileInitialized();
   const db = readData();
+  if (!db.locations.some(l => l.location_id === siteId && isActiveSite(l))) throw new Error(closedSiteMessage);
   validateShift(record, db.supervisorAttendance);
   db.supervisorAttendance.push(record);
   saveData(db);

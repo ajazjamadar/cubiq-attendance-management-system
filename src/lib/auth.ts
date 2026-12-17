@@ -1,3 +1,4 @@
+import { isActiveSite } from '@/lib/sites';
 import { SignJWT, jwtVerify } from 'jose';
 import { createHmac } from 'crypto';
 import { cache } from 'react';
@@ -42,7 +43,7 @@ function credentialFingerprint(passwordHash: string): string {
 
 export async function buildSessionForUser(user: User): Promise<AuthSession> {
   const site = user.role === 'SUPERVISOR'
-    ? (await getAllLocations()).find((location) => location.supervisor_id === user.user_id && location.status !== 'INACTIVE')
+    ? (await getAllLocations()).find((location) => location.supervisor_id === user.user_id && isActiveSite(location))
     : undefined;
   return {
     user_id: user.user_id,

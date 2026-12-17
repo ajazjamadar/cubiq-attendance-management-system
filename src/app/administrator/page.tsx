@@ -1,7 +1,7 @@
+import { isActiveSite } from '@/lib/sites';
 import { getDateInTimeZone } from '@/lib/date-utils';
 import React from 'react';
-import { redirect } from 'next/navigation';
-import { getSession } from '@/lib/auth';
+import { requireWorkspacePage } from '@/lib/rls';
 import {
   getAllUsers,
   getAllEmployees,
@@ -20,10 +20,7 @@ import AdministratorClient from './AdministratorClient';
 export const revalidate = 0;
 
 export default async function AdministratorPage() {
-  const session = await getSession();
-  if (!session || session.role !== 'ADMINISTRATOR') {
-    redirect('/administrator-login');
-  }
+  const session = await requireWorkspacePage('administrator');
 
   const today = getDateInTimeZone();
 
@@ -71,7 +68,7 @@ export default async function AdministratorPage() {
       currentUsername={session.username}
       initialUsers={safeUsers}
       employees={employees}
-      locations={locations}
+      locations={locations.filter(isActiveSite)}
       todayAttendanceCount={todayAttendance.filter((a) => a.status !== 'ABSENT').length}
       pendingOtCount={pendingOtCount}
       errorLogCount={errorLogs.length}

@@ -1,6 +1,5 @@
 import React from 'react';
-import { getSession } from '@/lib/auth';
-import { redirect } from 'next/navigation';
+import { requireWorkspacePage } from '@/lib/rls';
 import AppShell from '@/components/AppShell';
 
 export default async function AccountLayout({
@@ -8,10 +7,7 @@ export default async function AccountLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
-  if (!session) {
-    redirect('/login');
-  }
+  const session = await requireWorkspacePage('account');
 
   return <AppShell session={session}>{children}</AppShell>;
 }

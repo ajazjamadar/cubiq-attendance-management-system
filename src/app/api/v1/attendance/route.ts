@@ -1,3 +1,4 @@
+import { isActiveSite, closedSiteMessage } from '@/lib/sites';
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
@@ -95,6 +96,7 @@ export async function POST(request: Request) {
     if (!location) {
       return NextResponse.json({ error: 'Location not found.' }, { status: 404 });
     }
+    if (!isActiveSite(location)) return NextResponse.json({ error: closedSiteMessage }, { status: 409 });
 
     const punctuality = evaluatePunctuality(
       checkInNorm,
@@ -116,7 +118,7 @@ export async function POST(request: Request) {
       notes: 'Recorded via Backend API',
     };
 
-    await recordEmployeeCheckIn(record);
+    await recordEmployeeCheckIn(record, location.location_id);
     return NextResponse.json({ success: true, record }, { status: 201 });
   } catch (err: unknown) {
     return NextResponse.json(

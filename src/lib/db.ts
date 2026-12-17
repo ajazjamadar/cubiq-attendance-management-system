@@ -1,4 +1,5 @@
-import { validateCheckout, validateShift } from './shifts';
+import { openShiftMessage, type SiteState } from './sites';
+import { isOpenShift, validateCheckout, validateShift } from './shifts';
 import {
   User,
   SiteLocation,
@@ -31,6 +32,7 @@ import {
   sqlGetLocationById,
   sqlCreateLocation,
   sqlUpdateLocation,
+  sqlSetSiteState,
   sqlDeleteLocation,
   sqlAssignSupervisorToLocation,
   sqlGetAllEmployees,
@@ -96,6 +98,7 @@ import {
   fileGetLocationById,
   fileCreateLocation,
   fileUpdateLocation,
+  fileSetSiteState,
   fileDeleteLocation,
   fileAssignSupervisorToLocation,
   fileGetAllEmployees,
@@ -385,7 +388,7 @@ export async function getAllLocations(): Promise<SiteLocation[]> {
       radius: parseFloat(r[5]) || 100,
       supervisor_id: r[6] || '',
       supervisor_name: userMap.get(r[6] || '') || 'Unassigned',
-      status: 'ACTIVE',
+      status: r[12] === 'COMPLETED' || r[12] === 'INACTIVE' ? r[12] : 'ACTIVE',
       shift_start: r[7] || '09:00',
       shift_end: r[8] || '18:00',
       grace_minutes: r[9] ? parseInt(r[9], 10) : 15,
@@ -429,6 +432,7 @@ export async function createLocation(location: SiteLocation): Promise<void> {
       location.grace_minutes ?? 15,
       location.full_day_hours ?? 7,
       location.half_day_hours ?? 4,
+      location.status || 'ACTIVE',
     ]);
     return;
   }
@@ -465,6 +469,22 @@ export async function updateLocation(location: SiteLocation): Promise<void> {
     return;
   }
   await fileUpdateLocation(location);
+}
+
+export async function setSiteState(id: string, status: SiteState): Promise<void> {
+  const mode = getStorageMode();
+  if (mode === 'postgres_sql') return sqlSetSiteState(id, status);
+  if (mode === 'local_file') return fileSetSiteState(id, status);
+  const rows = await readTabRows(TABS.LOCATIONS);
+  const index = rows.findIndex(row => row[0] === id);
+  if (index === -1) throw new Error('Site not found.');
+  if (status === 'COMPLETED') {
+    const shifts = await Promise.all([getAttendanceRecords(), getSupervisorAttendanceRecords()]);
+    if (shifts.flat().some(r => r.location_name === rows[index][1] && isOpenShift(r))) throw new Error(openShiftMessage);
+  }
+  const row = rows[index];
+  row[12] = status;
+  await updateTabRow(TABS.LOCATIONS, index + 2, row);
 }
 
 export async function deleteLocation(locationId: string): Promise<void> {
@@ -650,10 +670,10 @@ export async function getAttendanceRecords(date?: string): Promise<AttendanceRec
   return await fileGetAttendanceRecords(date);
 }
 
-export async function recordEmployeeCheckIn(record: AttendanceRecord): Promise<void> {
+export async function recordEmployeeCheckIn(record: AttendanceRecord, siteId: string): Promise<void> {
   const mode = getStorageMode();
   if (mode === 'postgres_sql') {
-    await sqlRecordEmployeeCheckIn(record);
+    await sqlRecordEmployeeCheckIn(record, siteId);
     return;
   }
   if (mode === 'google_sheets') {
@@ -673,7 +693,7 @@ export async function recordEmployeeCheckIn(record: AttendanceRecord): Promise<v
     ]);
     return;
   }
-  await fileRecordEmployeeCheckIn(record);
+  await fileRecordEmployeeCheckIn(record, siteId);
 }
 
 export async function recordEmployeeCheckOut(
@@ -789,11 +809,11 @@ export async function getSupervisorAttendanceRecords(
 }
 
 export async function recordSupervisorCheckIn(
-  record: SupervisorAttendanceRecord
+  record: SupervisorAttendanceRecord, siteId: string
 ): Promise<void> {
   const mode = getStorageMode();
   if (mode === 'postgres_sql') {
-    await sqlRecordSupervisorCheckIn(record);
+    await sqlRecordSupervisorCheckIn(record, siteId);
     return;
   }
   if (mode === 'google_sheets') {
@@ -812,7 +832,7 @@ export async function recordSupervisorCheckIn(
     ]);
     return;
   }
-  await fileRecordSupervisorCheckIn(record);
+  await fileRecordSupervisorCheckIn(record, siteId);
 }
 
 export async function recordSupervisorCheckOut(

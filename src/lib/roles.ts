@@ -7,23 +7,7 @@ export const USER_ROLES: UserRole[] = [
   'EMPLOYEE',
 ];
 
-export type Portal = 'team' | 'admin' | 'administrator';
-
-export function parsePortal(value: unknown): Portal {
-  return value === 'admin' || value === 'administrator' ? value : 'team';
-}
-
-export function getRolePortal(role: UserRole): Portal {
-  if (role === 'ADMINISTRATOR') return 'administrator';
-  if (role === 'ADMIN') return 'admin';
-  return 'team';
-}
-
-export function getPortalLogin(portal: Portal): string {
-  if (portal === 'administrator') return '/administrator-login';
-  if (portal === 'admin') return '/admin-login';
-  return '/login';
-}
+export const SIGN_IN_PATH = '/workspace';
 
 export function classifyPath(pathname: string): 'administrator' | 'admin' | 'supervisor' | 'employee' | 'account' | undefined {
   return (['administrator', 'admin', 'supervisor', 'employee', 'account'] as const)

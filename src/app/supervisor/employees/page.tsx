@@ -1,6 +1,7 @@
+import { isActiveSite } from '@/lib/sites';
 import React from 'react';
 import { requireWorkspacePage } from '@/lib/rls';
-import { getAllLocations, getEmployeesByLocation, getAllEmployees } from '@/lib/db';
+import { getAllLocations, getEmployeesByLocation } from '@/lib/db';
 import SupervisorEmployeesClient from './SupervisorEmployeesClient';
 
 export const revalidate = 0;
@@ -10,7 +11,7 @@ export default async function SupervisorEmployeesPage() {
   const allLocations = await getAllLocations();
 
   const assignedLocation =
-    allLocations.find((location) => location.supervisor_id === session.user_id) || null;
+    allLocations.find((location) => isActiveSite(location) && location.supervisor_id === session.user_id) || null;
 
   const employees = assignedLocation
     ? await getEmployeesByLocation(assignedLocation.location_id)

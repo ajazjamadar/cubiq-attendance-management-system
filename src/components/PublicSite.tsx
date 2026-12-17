@@ -30,10 +30,10 @@ export function PublicHeader({ current, workspaceHref }: {
           </nav>
         )}
         <div className="site-header-actions">
-          <InstallAppButton />
+          {current === '/' && <InstallAppButton />}
           <ThemeToggle />
           {!current ? (
-            <Link href="/workspace" className="site-nav-link">All workspaces</Link>
+            <Link href="/workspace" className="site-nav-link">Sign in</Link>
           ) : (current !== '/workspace' || workspaceHref) && (
             <Link href={workspaceHref ?? '/workspace'} className="site-button site-button-compact">
               {workspaceHref ? 'My workspace' : 'Sign in'} <ArrowUpRight size={15} aria-hidden />
@@ -48,7 +48,6 @@ export function PublicHeader({ current, workspaceHref }: {
 export function PublicFooter({ home = false }: { home?: boolean }) {
   return (
     <footer className={home ? 'site-footer home-footer' : 'site-footer'}>
-      {!home && <div className="site-width"><InstallAppButton footer /></div>}
       <div className="site-width site-footer-inner">
         <div>
           <Link href="/" className="site-brand" aria-label="CUBIQ OPS home">

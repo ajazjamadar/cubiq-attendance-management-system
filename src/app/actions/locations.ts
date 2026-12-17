@@ -1,10 +1,14 @@
 'use server';
 
+import { isActiveSite, closedSiteMessage, openShiftMessage } from '@/lib/sites';
+
 import {
   createLocation,
   updateLocation,
   deleteLocation,
   getAllLocations,
+  getLocationById,
+  setSiteState,
   assignSupervisorToLocation,
 } from '@/lib/db';
 import { SiteLocation } from '@/types';
@@ -119,7 +123,10 @@ export async function updateLocationAction(formData: FormData) {
       return { success: false, error: validation.error, fieldErrors: validation.fieldErrors };
     }
 
+    const site = await getLocationById(locationId);
+    if (!site || !isActiveSite(site)) return { success: false, error: closedSiteMessage };
     const updated: SiteLocation = {
+      ...site,
       location_id: locationId,
       location_name: locationName,
       address: address || 'Site Address',
@@ -148,11 +155,33 @@ export async function updateLocationAction(formData: FormData) {
   }
 }
 
+export async function changeSiteStateAction(_previous: string, form: FormData): Promise<string> {
+  try {
+    await requireAdminSession();
+    const id = form.get('location_id');
+    const status = form.get('status');
+    if (typeof id !== 'string' || !id || (status !== 'ACTIVE' && status !== 'COMPLETED')) {
+      return 'Choose a site and a valid status.';
+    }
+    await setSiteState(id, status);
+    for (const path of ['/', '/admin', '/administrator', '/admin/locations', '/admin/employees',
+      '/admin/supervisors', '/admin/attendance', '/supervisor', '/supervisor/employees']) {
+      revalidatePath(path);
+    }
+    return '';
+  } catch (err) {
+    return err instanceof Error && err.message === openShiftMessage
+      ? openShiftMessage : 'Unable to update the site. Refresh the page and try again.';
+  }
+}
+
 export async function deleteLocationAction(locationId: string) {
   try {
     await requireAdminSession();
     if (!locationId) return { success: false, error: 'Location ID is required.' };
 
+    const site = await getLocationById(locationId);
+    if (site?.status === 'COMPLETED') return { success: false, error: 'Reopen a completed site before deleting it.' };
     await deleteLocation(locationId);
     revalidatePath('/admin/locations');
     revalidatePath('/admin');
@@ -167,6 +196,8 @@ export async function deleteLocationAction(locationId: string) {
 export async function assignSupervisorAction(locationId: string, supervisorId: string) {
   try {
     await requireAdminSession();
+    const site = await getLocationById(locationId);
+    if (!site || !isActiveSite(site)) return { success: false, error: closedSiteMessage };
     await assignSupervisorToLocation(locationId, supervisorId);
     revalidatePath('/admin/locations');
     revalidatePath('/admin/supervisors');

@@ -6,7 +6,7 @@ import { hashPassword } from '@/lib/auth';
 import { identityMatches, isRetiredMasterPassword, isValidNewPassword } from '@/lib/credential-bootstrap';
 import { getAllUsers, rotateUserCredentials } from '@/lib/db';
 import { requireAdminSession } from '@/lib/rls';
-import { canManageCredentials, getPortalLogin, getRolePortal } from '@/lib/roles';
+import { SIGN_IN_PATH, canManageCredentials } from '@/lib/roles';
 import { isValidUsername } from '@/lib/validation';
 
 export async function resetManagedCredentials(form: FormData) {
@@ -42,7 +42,7 @@ export async function resetManagedCredentials(form: FormData) {
 
     const self = session.user_id === id;
     if (!self) {
-      revalidatePath('/admin/accounts');
+      revalidatePath('/account');
       revalidatePath('/administrator');
       revalidatePath('/admin/supervisors');
     }
@@ -50,7 +50,7 @@ export async function resetManagedCredentials(form: FormData) {
       success: true as const,
       username,
       password,
-      signIn: getPortalLogin(getRolePortal(target.role)),
+      signIn: SIGN_IN_PATH,
       self,
     };
   } catch {

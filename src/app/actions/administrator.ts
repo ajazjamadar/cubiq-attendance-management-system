@@ -1,5 +1,7 @@
 'use server';
 
+import { isActiveSite, closedSiteMessage } from '@/lib/sites';
+
 import {
   assignSupervisorToLocation,
   createEmployee,
@@ -22,7 +24,6 @@ import { isValidEmail, isValidUsername, validateEmployeeInput } from '@/lib/vali
 import {
   buildPasswordChangedEmail,
   buildWelcomeCredentialsEmail,
-  resolveAppBaseUrl,
   sendTransactionalEmail,
 } from '@/lib/email';
 import { Employee, User, UserRole, UserStatus } from '@/types';
@@ -159,6 +160,7 @@ export async function createAccountByAdministratorAction(formData: FormData): Pr
         if (!location) {
           return { success: false, error: 'Selected work site location does not exist.' };
         }
+        if (!isActiveSite(location)) return { success: false, error: closedSiteMessage };
         assignedLocationName = location.location_name;
 
         let maxSeq = 0;
@@ -257,15 +259,16 @@ export async function createAccountByAdministratorAction(formData: FormData): Pr
       created_at: new Date().toISOString(),
     };
 
-    await createUser(newUser);
-
     const supLocationId = (formData.get('location_id') as string)?.trim() || '';
     if (roleRaw === 'SUPERVISOR' && supLocationId) {
       const loc = await getLocationById(supLocationId);
-      if (loc) {
-        await assignSupervisorToLocation(supLocationId, userId);
-        assignedLocationName = loc.location_name;
-      }
+      if (!loc || !isActiveSite(loc)) return { success: false, error: closedSiteMessage };
+      assignedLocationName = loc.location_name;
+    }
+
+    await createUser(newUser);
+    if (roleRaw === 'SUPERVISOR' && supLocationId) {
+      await assignSupervisorToLocation(supLocationId, userId);
     }
 
     let emailSent = false;
@@ -276,7 +279,7 @@ export async function createAccountByAdministratorAction(formData: FormData): Pr
         roleLabel: formatRoleLabel(newUser.role),
         username: newUser.username,
         password,
-        loginUrl: getAccountLoginUrl(newUser),
+        loginUrl: getAccountLoginUrl(),
         extra: assignedLocationName
           ? `Site: ${assignedLocationName}${linkedEmployeeId ? ` • Employee ID: ${linkedEmployeeId}` : ''}`
           : linkedEmployeeId
@@ -394,6 +397,10 @@ export async function updateAccountByAdministratorAction(formData: FormData): Pr
       };
     }
 
+    if (role === 'SUPERVISOR' && locationId) {
+      const site = await getLocationById(locationId);
+      if (!site || !isActiveSite(site)) return { success: false, error: closedSiteMessage };
+    }
     let employeeId = target.employee_id;
     if (role === 'EMPLOYEE' && !employeeId) {
       const requestedEmpId = (formData.get('employee_id') as string)?.trim() || '';
@@ -429,7 +436,7 @@ export async function updateAccountByAdministratorAction(formData: FormData): Pr
         name,
         username,
         timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-        loginUrl: getAccountLoginUrl({ ...target, role }),
+        loginUrl: getAccountLoginUrl(),
       });
       await sendTransactionalEmail({
         to: nextEmail,
@@ -441,7 +448,7 @@ export async function updateAccountByAdministratorAction(formData: FormData): Pr
 
     if (role === 'SUPERVISOR') {
       const locations = await getAllLocations();
-      const previousLocations = locations.filter((l) => l.supervisor_id === userId);
+      const previousLocations = locations.filter((l) => isActiveSite(l) && l.supervisor_id === userId);
       for (const prev of previousLocations) {
         if (prev.location_id !== locationId) {
           await assignSupervisorToLocation(prev.location_id, '');
@@ -562,12 +569,12 @@ export async function sendTestEmailByAdministratorAction(toEmail: string): Promi
     if (!isValidEmail(cleaned)) {
       return { success: false, error: 'Enter a valid recipient email address.' };
     }
-    const baseUrl = resolveAppBaseUrl();
+    const loginUrl = getAccountLoginUrl();
     const result = await sendTransactionalEmail({
       to: cleaned,
       subject: 'CUBIQ OPS — Email Service Test Successful',
-      html: `<p>Hi,</p><p>This test email confirms your CUBIQ OPS Resend integration is active. Triggered by <strong>${session.name}</strong> (@${session.username}).</p><p><a href="${baseUrl}/login">Open CUBIQ OPS</a></p>`,
-      text: `CUBIQ OPS Resend email integration test successful. Triggered by ${session.name} (@${session.username}). Portal: ${baseUrl}/login`,
+      html: `<p>Hi,</p><p>This test email confirms your CUBIQ OPS Resend integration is active. Triggered by <strong>${session.name}</strong> (@${session.username}).</p><p><a href="${loginUrl}">Open CUBIQ OPS</a></p>`,
+      text: `CUBIQ OPS Resend email integration test successful. Triggered by ${session.name} (@${session.username}). Portal: ${loginUrl}`,
       eventType: 'TEST_EMAIL',
       logCallback: recordEmailLog,
     });

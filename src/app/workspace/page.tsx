@@ -1,59 +1,41 @@
-import Link from 'next/link';
-import { ArrowRight, Fingerprint, ShieldCheck, UsersRound } from 'lucide-react';
+import Image from 'next/image';
+import { redirect } from 'next/navigation';
+import { LockKeyhole } from 'lucide-react';
+import { SignInForm } from '@/components/AuthForms';
 import { PublicFooter, PublicHeader } from '@/components/PublicSite';
 import { getSession } from '@/lib/auth';
-import { getPortalLogin, getRoleHome } from '@/lib/roles';
+import { getPostLoginPath, SIGN_IN_PATH } from '@/lib/roles';
 
 export const metadata = {
-  title: 'Choose your workspace',
-  description: 'Sign in to CUBIQ OPS as an employee, supervisor, admin or master administrator.',
+  title: 'Sign in',
+  description: 'Sign in to your CUBIQ OPS workspace.',
 };
 
-const workspaces = [
-  {
-    portal: 'team',
-    icon: UsersRound,
-    name: 'Employee or Supervisor',
-    text: 'Employees can view their attendance. Supervisors can record shifts and submit site reports.',
-  },
-  {
-    portal: 'admin',
-    icon: ShieldCheck,
-    name: 'Admin',
-    text: 'Manage employees and work sites, review attendance and prepare payroll.',
-  },
-  {
-    portal: 'administrator',
-    icon: Fingerprint,
-    name: 'Master Administrator',
-    text: 'Manage accounts, control access and oversee system settings and backups.',
-  },
-] as const;
-
-export default async function WorkspacePage() {
+export default async function WorkspacePage({ searchParams }: {
+  searchParams: Record<string, string | string[] | undefined>;
+}) {
   const session = await getSession();
+  const next = typeof searchParams.redirect === 'string' ? searchParams.redirect : null;
+  if (session) redirect(getPostLoginPath(session.role, next));
 
   return (
     <div className="cubiq-site auth-site">
-      <PublicHeader current="/workspace" workspaceHref={session ? getRoleHome(session.role) : undefined} />
-      <main id="main-content" className="site-width site-section workspace-picker">
-        <div className="site-intro">
-          <p className="site-kicker">Sign in</p>
-          <h1>Choose your workspace</h1>
-          <p>Select your role to continue.</p>
-        </div>
-        <div className="site-card-grid">
-          {workspaces.map(({ portal, icon: Icon, name, text }) => (
-            <Link key={portal} href={getPortalLogin(portal)} className="site-card site-workspace-card"
-              aria-label={`Sign in as ${name}`}>
-              <span className="site-icon"><Icon size={25} aria-hidden /></span>
-              <div>
-                <h2>{name}</h2>
-                <p>{text}</p>
-              </div>
-              <span className="workspace-arrow">Sign in <ArrowRight size={18} aria-hidden /></span>
-            </Link>
-          ))}
+      <PublicHeader current={SIGN_IN_PATH} />
+      <main className="site-width auth-main" id="main-content">
+        <div className="auth-frame">
+          <div className="auth-image" aria-hidden="true">
+            <Image src="/site-check-in.webp" alt="" fill priority unoptimized />
+            <div>
+              <p className="site-kicker">CUBIQ OPS</p>
+              <strong>Every site.<br />Every shift.</strong>
+            </div>
+          </div>
+          <section className="auth-content" aria-labelledby="auth-title">
+            <span className="site-icon"><LockKeyhole size={22} aria-hidden /></span>
+            <h1 id="auth-title">Welcome back</h1>
+            <p className="auth-description">Sign in to open your workspace.</p>
+            <SignInForm next={next} loggedOut={searchParams.loggedOut === '1'} />
+          </section>
         </div>
       </main>
       <PublicFooter />

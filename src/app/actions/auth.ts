@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
+import { redirect, RedirectType } from 'next/navigation';
 import type { User } from '@/types';
 import {
   deleteUser, findUserByUsername, getAllUsers, recordEmailLog, updateUser,
@@ -11,13 +11,13 @@ import { canSignIn, getAccountLoginUrl, sendLoginNotificationIfEnabled } from '@
 import { isRetiredMasterPassword, isValidNewPassword } from '@/lib/credential-bootstrap';
 import { checkRateLimit, getClientIdentifier } from '@/lib/rate-limit';
 import { captureError, trackEvent } from '@/lib/telemetry';
-import { getPortalLogin, getPostLoginPath, getRolePortal, parsePortal } from '@/lib/roles';
+import { SIGN_IN_PATH, getPostLoginPath } from '@/lib/roles';
 import { isValidEmail } from '@/lib/validation';
 import {
   buildLogoutAlertEmail, buildPasswordChangedEmail, isEmailConfigured, resolveUserEmail, sendTransactionalEmail,
 } from '@/lib/email';
 
-const invalidLogin = 'The credentials don’t match an account for this workspace.';
+const invalidLogin = 'Invalid login ID or password.';
 const passwordError = 'Use a password with at least 12 characters and no more than 72 UTF-8 bytes.';
 
 function field(form: FormData, name: string): string {
@@ -35,38 +35,37 @@ async function reportAuthError(error: unknown, path: string) {
   await captureError({ source: 'SERVER', message: error instanceof Error ? error.message : 'Authentication request failed.', path });
 }
 
-async function finishSignIn(user: User, ip: string, target: FormDataEntryValue | null) {
+async function finishSignIn(user: User, ip: string) {
   await setSessionCookie(await buildSessionForUser(user), user.password_hash);
-  const login = getPortalLogin(getRolePortal(user.role));
   await Promise.allSettled([
-    trackEvent({ eventType: 'login', path: login, role: user.role, metadata: user.username }),
+    trackEvent({ eventType: 'login', path: SIGN_IN_PATH, role: user.role, metadata: user.username }),
     sendLoginNotificationIfEnabled(user, ip),
   ]);
-  return { success: true as const, role: user.role, redirectUrl: getPostLoginPath(user.role, target) };
 }
 
-export async function loginAction(form: FormData) {
+export async function loginAction(_previousError: string, form: FormData): Promise<string> {
   const ip = getClientIdentifier();
   const username = field(form, 'username').trim();
   const password = field(form, 'password');
-  const portal = parsePortal(field(form, 'portal'));
   if (!username || username.length > 160 || !password || password.length > 1024) {
-    return { success: false as const, error: 'Enter your login ID and password.' };
+    return 'Enter your login ID and password.';
   }
-  if (!allowed(ip, 'login', 15, username)) return { success: false as const, error: 'Too many sign-in attempts. Try again in a few minutes.' };
+  if (!allowed(ip, 'login', 15, username)) return 'Too many sign-in attempts. Try again in a few minutes.';
 
+  let destination: string;
   try {
     const user = await findUserByUsername(username);
-    if (!user || getRolePortal(user.role) !== portal ||
-        (portal === 'administrator' && isRetiredMasterPassword(password)) ||
+    if (!user || (user.role === 'ADMINISTRATOR' && isRetiredMasterPassword(password)) ||
         !(await verifyPassword(password, user.password_hash)) || !(await canSignIn(user))) {
-      return { success: false as const, error: invalidLogin };
+      return invalidLogin;
     }
-    return await finishSignIn(user, ip, form.get('redirect'));
+    destination = getPostLoginPath(user.role, form.get('redirect'));
+    await finishSignIn(user, ip);
   } catch (error) {
-    await reportAuthError(error, getPortalLogin(portal));
-    return { success: false as const, error: 'Unable to sign in right now. Try again shortly.' };
+    await reportAuthError(error, SIGN_IN_PATH);
+    return 'Unable to sign in right now. Try again shortly.';
   }
+  redirect(destination, RedirectType.replace);
 }
 
 export async function updateAccountEmailSettingsAction(formData: FormData) {
@@ -167,7 +166,7 @@ export async function changeMyPasswordAction(formData: FormData) {
       name: currentUser.name,
       username: currentUser.username,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-      loginUrl: getAccountLoginUrl(currentUser),
+      loginUrl: getAccountLoginUrl(),
     });
     await sendTransactionalEmail({
       to: email,
@@ -193,7 +192,7 @@ export async function logoutAction() {
             name: user.name,
             username: user.username,
             timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
-            loginUrl: getAccountLoginUrl(user),
+            loginUrl: getAccountLoginUrl(),
           });
           await sendTransactionalEmail({
             to,
@@ -215,7 +214,7 @@ export async function logoutAction() {
   }
 
   await clearSessionCookie();
-  redirect(`${getPortalLogin(session ? getRolePortal(session.role) : 'team')}?loggedOut=1`);
+  redirect(`${SIGN_IN_PATH}?loggedOut=1`);
 }
 
 export async function getCurrentSession() {

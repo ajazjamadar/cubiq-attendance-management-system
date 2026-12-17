@@ -1,3 +1,4 @@
+import { isActiveSite } from '@/lib/sites';
 import React from 'react';
 import { requireWorkspacePage } from '@/lib/rls';
 import {
@@ -19,7 +20,7 @@ export default async function SupervisorPage() {
   const session = await requireWorkspacePage('supervisor');
 
 
-  const allLocations = await getAllLocations();
+  const allLocations = (await getAllLocations()).filter(isActiveSite);
   const isAdmin = isAdminOrHigher(session.role);
   const accessibleLocations = isAdmin
     ? allLocations
@@ -36,23 +37,15 @@ export default async function SupervisorPage() {
       getFieldReports(),
     ]);
   const employeeLocationIds = new Set(accessibleLocations.map((location) => location.location_id));
-  const employees = isAdmin
-    ? allEmployees
-    : allEmployees.filter((employee) => employeeLocationIds.has(employee.location_id));
-  const employeeIds = new Set(employees.map((employee) => employee.employee_id));
-  const todayAttendance = isAdmin
-    ? allAttendance
-    : allAttendance.filter((record) => employeeIds.has(record.employee_id));
-  const todaySupervisorAttendance = isAdmin
-    ? allSupervisorAttendance
-    : allSupervisorAttendance.filter((record) => record.supervisor_id === session.user_id);
-
-  const scopedOtRequests = isAdmin
-    ? allOtRequests
-    : allOtRequests.filter((request) => employeeLocationIds.has(request.location_id));
-  const fieldReports = isAdmin
-    ? allFieldReports
-    : allFieldReports.filter((report) => employeeLocationIds.has(report.location_id));
+  const employees = allEmployees.filter(employee => employeeLocationIds.has(employee.location_id));
+  const employeeIds = new Set(employees.map(employee => employee.employee_id));
+  const siteNames = new Set(accessibleLocations.map(site => site.location_name));
+  const todayAttendance = allAttendance.filter(record =>
+    employeeIds.has(record.employee_id) && (!record.location_name || siteNames.has(record.location_name)));
+  const todaySupervisorAttendance = allSupervisorAttendance.filter(record =>
+    (isAdmin || record.supervisor_id === session.user_id) && (!record.location_name || siteNames.has(record.location_name)));
+  const scopedOtRequests = allOtRequests.filter(request => employeeLocationIds.has(request.location_id));
+  const fieldReports = allFieldReports.filter(report => employeeLocationIds.has(report.location_id));
 
   return (
     <div className="space-y-6">

@@ -1,3 +1,4 @@
+import { isActiveSite } from '@/lib/sites';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ChevronDown, Fingerprint, LockKeyhole, MapPinCheck, UserRoundCheck, ClipboardCheck, ShieldCheck } from 'lucide-react';
@@ -13,13 +14,13 @@ import type { AuthSession } from '@/types';
 import styles from './home.module.css';
 
 const steps = [
-  { icon: UserRoundCheck, title: 'Sign in', text: 'Choose your workspace and use the login ID your administrator gave you.' },
+  { icon: UserRoundCheck, title: 'Sign in', text: 'Enter your login ID and password to open your workspace.' },
   { icon: MapPinCheck, title: 'Record each shift', text: 'Supervisors verify their location, check workers in and check them out when they leave.' },
   { icon: ClipboardCheck, title: 'Review hours', text: 'Employees can see their shifts. Admins review hours and overtime before preparing payroll.' },
 ];
 
 const questions = [
-  ['Which sign-in page should I use?', 'Employees and supervisors share the first sign-in option on the Workspace page. Admins and Master Administrators each have a separate sign-in page.'],
+  ['How do I open my workspace?', 'Select Sign in and enter your login ID and password. Everyone uses the same form. Your account determines which workspace opens.'],
   ['How do I recover my login details?', 'Contact your administrator for a new login ID or password. Your attendance history stays linked to your account.'],
   ['Why does the app need my location?', 'The field portal uses GPS to check that a supervisor is at the assigned work site. Allow location access in your browser, then select Refresh GPS if the reading is out of date.'],
   ['Can I have more than one shift in a day?', 'Yes. Your supervisor can select Check out next to your name, then Check in again when you return. Your attendance history shows each shift separately.'],
@@ -31,7 +32,7 @@ async function SiteStats({ session }: { session: AuthSession }) {
   if (!admin && session.role !== 'SUPERVISOR') return null;
   const [sites, people] = await Promise.all([getAllLocations(), getAllEmployees()]);
   const dates = new Map(sites
-    .filter(s => s.status !== 'INACTIVE' && (admin || s.supervisor_id === session.user_id))
+    .filter(s => isActiveSite(s) && (admin || s.supervisor_id === session.user_id))
     .map(s => [s.location_id, getDateInTimeZone(s.timezone)]));
   const employees = new Map(people
     .filter(e => e.status === 'ACTIVE' && dates.has(e.location_id))

@@ -3,27 +3,24 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Banknote, Boxes, CalendarCheck, Compass, FileSpreadsheet, Info, KeyRound, LogOut, MapPin, Menu, ShieldCheck, Sliders, UserRound, Users, X } from 'lucide-react';
+import { Banknote, Boxes, CalendarCheck, Compass, FileSpreadsheet, KeyRound, LogOut, MapPin, Menu, Settings, ShieldCheck, Sliders, UserRound, Users, X } from 'lucide-react';
 import { logoutAction } from '@/app/actions/auth';
 import type { AuthSession } from '@/types';
 import { formatRoleLabel, getRoleHome, isAdminOrHigher } from '@/lib/roles';
 import ThemeToggle from '@/components/ThemeToggle';
-import InstallAppButton from '@/components/InstallAppButton';
 import OnboardingModal from '@/components/OnboardingModal';
 import BrandMark from '@/components/BrandMark';
 
 const masterLink = { href: '/administrator', label: 'Master Control', short: 'Master', icon: KeyRound };
 const adminLinks = [
   { href: '/admin', label: 'Overview', short: 'Overview', icon: Boxes },
-  { href: '/admin/attendance', label: 'Attendance', short: 'Attendance', icon: CalendarCheck },
   { href: '/admin/employees', label: 'Employees', short: 'Staff', icon: Users },
-  { href: '/admin/locations', label: 'Work sites', short: 'Sites', icon: MapPin },
   { href: '/admin/supervisors', label: 'Supervisors', icon: ShieldCheck },
-  { href: '/admin/accounts', label: 'Account credentials', icon: KeyRound },
+  { href: '/admin/locations', label: 'Work sites', short: 'Sites', icon: MapPin },
+  { href: '/admin/attendance', label: 'Attendance', short: 'Attendance', icon: CalendarCheck },
   { href: '/admin/payroll', label: 'Payroll', short: 'Payroll', icon: Banknote },
-  { href: '/admin/reports', label: 'Reports', icon: FileSpreadsheet },
-  { href: '/admin/system', label: 'System & security', icon: Sliders },
   { href: '/supervisor', label: 'Field portal', icon: Compass },
+  { href: '/admin/system', label: 'System & security', icon: Sliders },
 ];
 
 const supervisorLinks = [
@@ -42,9 +39,10 @@ export default function AppShell({ session, children }: { session: AuthSession; 
   const isAdmin = isAdminOrHigher(session.role);
   const isMaster = session.role === 'ADMINISTRATOR';
   const isEmployee = session.role === 'EMPLOYEE';
-  const links = isAdmin ? (isMaster ? [masterLink, ...adminLinks] : adminLinks)
+  const links = isAdmin ? (isMaster ? [...adminLinks, masterLink] : adminLinks)
     : isEmployee ? employeeLinks : supervisorLinks;
-  const active = [...links, accountLink].find((link) => link.href === pathname);
+  const current = pathname === '/admin/reports' ? '/admin/attendance' : pathname;
+  const active = [...links, accountLink].find((link) => link.href === current);
   const workspace = pathname === '/administrator' ? 'Master Administrator'
     : pathname?.startsWith('/admin') ? 'Admin workspace'
       : pathname?.startsWith('/supervisor') ? 'Field workspace'
@@ -69,14 +67,11 @@ export default function AppShell({ session, children }: { session: AuthSession; 
         </div>
         <div className="workspace-sidebar-body">
           <nav aria-label={mobile ? 'Mobile workspace navigation' : 'Workspace navigation'} className="workspace-links">
-            {[...links, accountLink].map(({ icon: Icon, href, label }) => (
-              <Link key={href} href={href} onClick={() => drawer.current?.close()} aria-current={pathname === href ? 'page' : undefined}>
+            {links.map(({ icon: Icon, href, label }) => (
+              <Link key={href} href={href} onClick={() => drawer.current?.close()} aria-current={current === href ? 'page' : undefined}>
                 <Icon size={17} aria-hidden="true" /><span>{label}</span>
               </Link>
             ))}
-            <Link href="/about" onClick={() => drawer.current?.close()}>
-              <Info size={17} aria-hidden="true" /><span>About</span>
-            </Link>
           </nav>
           {!isEmployee && !mobile && <div className="workspace-guide"><OnboardingModal session={session} openRequest={guideRequest} /></div>}
           {!isEmployee && mobile && <button type="button" className="workspace-guide-link" onClick={() => {
@@ -84,9 +79,10 @@ export default function AppShell({ session, children }: { session: AuthSession; 
             setGuideRequest((request) => request + 1);
           }}>Workspace guide</button>}
         </div>
-        <Link href="/account" className="workspace-profile" onClick={() => drawer.current?.close()}>
+        <Link href="/account" className="workspace-profile" title="Account settings" aria-label={`Account settings for ${session.name}`} aria-current={current === accountLink.href ? 'page' : undefined} onClick={() => drawer.current?.close()}>
           <span className="workspace-avatar" aria-hidden="true">{initials}</span>
           <span><strong>{session.name}</strong><small>{formatRoleLabel(session.role)}</small></span>
+          <Settings className="ml-auto shrink-0" size={17} aria-hidden />
         </Link>
       </>
     );
@@ -112,7 +108,6 @@ export default function AppShell({ session, children }: { session: AuthSession; 
             <div><span>{workspace}</span>{active && <strong>{active.label}</strong>}</div>
           </div>
           <div className="workspace-actions">
-            <InstallAppButton />
             <ThemeToggle />
             <form action={logoutAction}>
               <button type="submit" className="theme-control" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button>
@@ -121,7 +116,6 @@ export default function AppShell({ session, children }: { session: AuthSession; 
         </header>
         <main id="workspace-main" className="workspace-content" tabIndex={-1}>
           {children}
-          <InstallAppButton footer />
         </main>
         <footer className="workspace-footer">
           <Link href="/privacy">Privacy</Link>
@@ -131,7 +125,7 @@ export default function AppShell({ session, children }: { session: AuthSession; 
       </div>
       <nav className="workspace-dock" aria-label="Quick workspace navigation">
         {mobileLinks.map(({ icon: Icon, href, short }) => (
-          <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
+          <Link key={href} href={href} aria-current={current === href ? 'page' : undefined}>
             <Icon size={17} aria-hidden="true" /><span>{short}</span>
           </Link>
         ))}

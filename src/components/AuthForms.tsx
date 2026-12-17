@@ -1,49 +1,34 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useFormState, useFormStatus } from 'react-dom';
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { loginAction } from '@/app/actions/auth';
-import type { Portal } from '@/lib/roles';
 
-export function SignInForm({ portal, next, loggedOut }: { portal: Portal; next?: string; loggedOut?: boolean }) {
-  const router = useRouter();
+function SignInButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className="site-button" disabled={pending}>
+      {pending ? <>Signing in… <LoaderCircle size={17} className="animate-spin" aria-hidden /></>
+        : <>Sign in <ArrowRight size={17} aria-hidden /></>}
+    </button>
+  );
+}
+
+export function SignInForm({ next, loggedOut }: { next: string | null; loggedOut: boolean }) {
   const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const data = new FormData(event.currentTarget);
-    data.set('portal', portal);
-    if (next) data.set('redirect', next);
-    setBusy(true);
-    setError('');
-    try {
-      const result = await loginAction(data);
-      if (!result.success) {
-        setError(result.error || 'Check your credentials and try again.');
-        setBusy(false);
-        return;
-      }
-      router.replace(result.redirectUrl);
-      router.refresh();
-    } catch {
-      setError('Unable to sign in right now. Try again shortly.');
-      setBusy(false);
-    }
-  }
+  const [error, action] = useFormState(loginAction, '');
 
   return (
     <>
       {error
         ? <p className="auth-status" role="alert">{error}</p>
         : loggedOut && <p className="auth-status" role="status">You have signed out.</p>}
-      <form className="auth-form" onSubmit={submit}>
+      <form className="auth-form" action={action}>
+        {next && <input type="hidden" name="redirect" value={next} />}
         <label className="auth-field">
           Login ID
-          <input name="username" autoComplete="username" autoCapitalize="off" spellCheck={false} maxLength={128} required />
+          <input name="username" autoComplete="username" autoCapitalize="off" spellCheck={false} maxLength={160} required />
         </label>
         <div className="auth-field">
           <label htmlFor="password">Password</label>
@@ -54,9 +39,7 @@ export function SignInForm({ portal, next, loggedOut }: { portal: Portal; next?:
             </button>
           </div>
         </div>
-        <button type="submit" className="site-button" disabled={busy}>
-          Sign in {busy ? <LoaderCircle size={17} className="animate-spin" /> : <ArrowRight size={17} />}
-        </button>
+        <SignInButton />
       </form>
       <p className="auth-divider">Need access or a password reset? Contact your administrator.</p>
     </>

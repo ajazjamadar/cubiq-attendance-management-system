@@ -1,9 +1,12 @@
 'use client';
 
+import { isActiveSite } from '@/lib/sites';
 import React, { useState } from 'react';
+import { useFormState, useFormStatus } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { SiteLocation, User } from '@/types';
 import {
+  changeSiteStateAction,
   createLocationAction,
   updateLocationAction,
   deleteLocationAction,
@@ -22,6 +25,8 @@ import {
   Loader2,
   Search,
   Download,
+  CircleCheck,
+  RotateCcw,
   Edit2,
   Trash2,
   Clock,
@@ -38,11 +43,27 @@ const MapPicker = dynamic(() => import('@/components/MapPicker'), {
 
 interface Props {
   initialLocations: SiteLocation[];
-  supervisors: User[];
+  supervisors: Pick<User, 'user_id' | 'name' | 'username'>[];
 }
 
-export default function LocationsManagerClient({ initialLocations, supervisors }: Props) {
-  const [locations, setLocations] = useState<SiteLocation[]>(initialLocations);
+function SiteStateButton({ site }: { site: SiteLocation }) {
+  const { pending } = useFormStatus();
+  const active = isActiveSite(site);
+  const Icon = pending ? Loader2 : active ? CircleCheck : RotateCcw;
+  const label = active ? 'Mark completed' : 'Reopen';
+  return (
+    <button type="submit" className="btn-secondary min-h-[36px] px-2.5 py-1 text-xs"
+      aria-label={`${label} · ${site.location_name}`} disabled={pending}>
+      <Icon size={15} className={pending ? 'animate-spin' : ''} aria-hidden />
+      {pending ? 'Saving…' : label}
+    </button>
+  );
+}
+
+export default function LocationsManagerClient({ initialLocations: locations, supervisors }: Props) {
+  const [stateError, changeState] = useFormState(changeSiteStateAction, '');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const activeCount = locations.filter(isActiveSite).length;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingLocId, setEditingLocId] = useState<string | null>(null);
   const [selectedLocationForMap, setSelectedLocationForMap] = useState<SiteLocation | null>(null);
@@ -154,14 +175,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
       return;
     }
 
-    if (editingLocId && res.location) {
-      setLocations(locations.map((l) => (l.location_id === editingLocId ? res.location! : l)));
-      setSuccessMsg(`Site "${locationName}" updated.`);
-    } else if (res.location) {
-      setLocations([res.location, ...locations]);
-      setSuccessMsg(`Site "${locationName}" created.`);
-    }
-
+    setSuccessMsg(`Site "${locationName}" ${editingLocId ? 'updated' : 'created'}.`);
     setTimeout(() => setSuccessMsg(null), 4000);
     setIsModalOpen(false);
     resetForm();
@@ -177,31 +191,17 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
       setError(res.error || 'Failed to delete site location.');
       return;
     }
-    setLocations(locations.filter((l) => l.location_id !== loc.location_id));
     setSuccessMsg(`Site "${loc.location_name}" deleted.`);
     setTimeout(() => setSuccessMsg(null), 3500);
   };
 
   const handleSupervisorReassign = async (locId: string, newSupId: string) => {
     const res = await assignSupervisorAction(locId, newSupId);
-    if (res.success) {
-      setLocations(
-        locations.map((loc) => {
-          if (loc.location_id === locId) {
-            const sup = supervisors.find((s) => s.user_id === newSupId);
-            return {
-              ...loc,
-              supervisor_id: newSupId,
-              supervisor_name: sup ? sup.name : 'Unassigned',
-            };
-          }
-          return loc;
-        })
-      );
-    }
+    setError(res.success ? null : res.error || 'Unable to update the supervisor.');
   };
 
   const filteredLocations = locations.filter((loc) => {
+    if (statusFilter !== 'ALL' && (loc.status || 'ACTIVE') !== statusFilter) return false;
     if (assignmentFilter === 'ASSIGNED' && !loc.supervisor_id) return false;
     if (assignmentFilter === 'UNASSIGNED' && loc.supervisor_id) return false;
     if (!searchTerm.trim()) return true;
@@ -219,6 +219,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
     const headers = [
       'Location ID',
       'Location Name',
+      'Status',
       'Address',
       'Latitude',
       'Longitude',
@@ -233,6 +234,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
       return [
         `"${loc.location_id}"`,
         `"${loc.location_name.replace(/"/g, '""')}"`,
+        loc.status || 'ACTIVE',
         `"${loc.address.replace(/"/g, '""')}"`,
         loc.latitude,
         loc.longitude,
@@ -253,14 +255,14 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
     URL.revokeObjectURL(url);
   };
 
-  const hasFilters = Boolean(searchTerm.trim()) || assignmentFilter !== 'ALL';
+  const hasFilters = Boolean(searchTerm.trim()) || assignmentFilter !== 'ALL' || statusFilter !== 'ALL';
 
   return (
     <div className="space-y-6">
       {/* 1. Page Header with Primary Action ("Add site") */}
       <PageHeader
-        title="Sites"
-        description="Manage job sites, custom shift timings, assigned supervisors, and geofence boundaries."
+        title="Work sites"
+        description="Completed sites keep their attendance and payroll history. Reopen a site to resume check-ins."
         actions={
           <button type="button" onClick={openCreateModal} className="btn-primary">
             <Plus className="w-4 h-4" />
@@ -269,6 +271,9 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
         }
       />
 
+      {!isModalOpen && (error || stateError) && (
+        <FeedbackBanner type="error" message={error || stateError} />
+      )}
       {successMsg && (
         <FeedbackBanner
           type="success"
@@ -287,6 +292,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
                 onClick={() => {
                   setSearchTerm('');
                   setAssignmentFilter('ALL');
+                  setStatusFilter('ALL');
                 }}
                 className="btn-ghost"
               >
@@ -327,13 +333,20 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
           )}
         </div>
 
+        <select aria-label="Filter by site status" value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value)} className="control-input text-xs">
+          <option value="ALL">All sites ({locations.length})</option>
+          <option value="ACTIVE">Active ({activeCount})</option>
+          <option value="COMPLETED">Completed ({locations.filter(loc => loc.status === 'COMPLETED').length})</option>
+          {locations.some(loc => loc.status === 'INACTIVE') && <option value="INACTIVE">Inactive</option>}
+        </select>
         <select
           aria-label="Filter by supervisor assignment"
           value={assignmentFilter}
           onChange={(e) => setAssignmentFilter(e.target.value as 'ALL' | 'ASSIGNED' | 'UNASSIGNED')}
           className="control-input text-xs min-w-[160px]"
         >
-          <option value="ALL">All sites ({locations.length})</option>
+          <option value="ALL">All assignments</option>
           <option value="ASSIGNED">Supervisor assigned</option>
           <option value="UNASSIGNED">Unassigned</option>
         </select>
@@ -342,7 +355,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
       {/* 3. Sites List Table */}
       <div className="glass-panel rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="site-list w-full text-left text-sm">
             <thead className="bg-storm-100/80 dark:bg-[#1C1D20] text-storm-700 dark:text-[#A3AAB7] text-xs font-bold uppercase tracking-wider border-b border-storm-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-5 py-3.5">Site</th>
@@ -371,6 +384,11 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
                       <div className="font-bold text-storm-900 dark:text-[#F4F5F7]">
                         {loc.location_name}
                       </div>
+                      <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${isActiveSite(loc)
+                        ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-storm-200 text-storm-700 dark:bg-white/10 dark:text-storm-200'}`}>
+                        {isActiveSite(loc) ? 'Active' : loc.status === 'COMPLETED' ? 'Completed' : 'Inactive'}
+                      </span>
                       <div className="text-xs text-storm-600 dark:text-[#A3AAB7] mt-0.5">
                         {loc.address}
                       </div>
@@ -397,8 +415,10 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
                       </span>
                     </td>
                     <td className="px-4 py-4">
+                      <span className="mb-1 block text-xs font-semibold xl:hidden">Assigned supervisor</span>
                       <select
                         aria-label={`Supervisor for ${loc.location_name}`}
+                        disabled={!isActiveSite(loc)}
                         value={loc.supervisor_id || ''}
                         onChange={(e) => handleSupervisorReassign(loc.location_id, e.target.value)}
                         className="control-input min-h-[38px] text-xs font-medium py-1.5"
@@ -412,7 +432,18 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
                       </select>
                     </td>
                     <td className="px-5 py-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex flex-wrap justify-end items-center gap-2">
+                        <form action={changeState} onSubmit={event => {
+                          setError(null);
+                          const message = isActiveSite(loc)
+                            ? `Mark "${loc.location_name}" completed? New check-ins will stop. Attendance and payroll history will stay available.`
+                            : `Reopen "${loc.location_name}" and allow new check-ins?`;
+                          if (!window.confirm(message)) event.preventDefault();
+                        }}>
+                          <input type="hidden" name="location_id" value={loc.location_id} />
+                          <input type="hidden" name="status" value={isActiveSite(loc) ? 'COMPLETED' : 'ACTIVE'} />
+                          <SiteStateButton site={loc} />
+                        </form>
                         <button
                           type="button"
                           onClick={() => setSelectedLocationForMap(loc)}
@@ -424,6 +455,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
                         </button>
                         <button
                           type="button"
+                          disabled={!isActiveSite(loc)}
                           onClick={() => openEditModal(loc)}
                           className="btn-secondary min-h-[36px] px-2.5 py-1 text-xs"
                           title="Edit site settings and geofence"
@@ -433,6 +465,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
                         </button>
                         <button
                           type="button"
+                          disabled={!isActiveSite(loc)}
                           onClick={() => handleDeleteLocation(loc)}
                           className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-xl transition border border-red-300 dark:border-red-500/35 cursor-pointer"
                           aria-label={`Delete ${loc.location_name}`}
@@ -494,6 +527,7 @@ export default function LocationsManagerClient({ initialLocations, supervisors }
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={!isActiveSite(selectedLocationForMap)}
                   onClick={() => {
                     const target = selectedLocationForMap;
                     setSelectedLocationForMap(null);

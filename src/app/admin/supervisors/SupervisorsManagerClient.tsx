@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { SIGN_IN_PATH } from '@/lib/roles';
 import { User, SiteLocation, UserStatus } from '@/types';
 import {
   createSupervisorAction,
@@ -136,7 +137,7 @@ export default function SupervisorsManagerClient({ initialSupervisors, locations
 
   const copyCredentials = () => {
     if (!createdCredentials) return;
-    const text = `CUBIQ Attendance Login:\nURL: ${window.location.origin}/login\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.plainPassword}\nAssigned Site: ${createdCredentials.locationName || 'To be assigned'}`;
+    const text = `CUBIQ Attendance Login:\nURL: ${window.location.origin}${SIGN_IN_PATH}\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.plainPassword}\nAssigned Site: ${createdCredentials.locationName || 'To be assigned'}`;
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);

@@ -1,3 +1,4 @@
+import { isActiveSite } from '@/lib/sites';
 import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import {
@@ -28,17 +29,20 @@ export default async function AdminDashboardPage() {
       getFieldReports(),
     ]);
 
+  const activeSites = locations.filter(isActiveSite);
+  const activeIds = new Set(activeSites.map(site => site.location_id));
+  const closedNames = new Set(locations.filter(site => !isActiveSite(site)).map(site => site.location_name));
   const supervisorsCount = users.filter((u) => u.role === 'SUPERVISOR').length;
 
   return (
     <div className="space-y-6">
       <AdminOverviewClient
         todayDate={today}
-        locations={locations}
-        employees={employees}
+        locations={activeSites}
+        employees={employees.filter(e => activeIds.has(e.location_id))}
         supervisorsCount={supervisorsCount}
-        attendanceRecords={attendanceRecords}
-        supervisorAttendance={supervisorAttendance}
+        attendanceRecords={attendanceRecords.filter(r => !closedNames.has(r.location_name || ''))}
+        supervisorAttendance={supervisorAttendance.filter(r => !closedNames.has(r.location_name || ''))}
       />
       <FieldReportCard
         mode="read"

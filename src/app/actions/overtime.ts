@@ -1,5 +1,7 @@
 'use server';
 
+import { isActiveSite, closedSiteMessage } from '@/lib/sites';
+
 import {
   getAllEmployees,
   getAllLocations,
@@ -85,6 +87,7 @@ export async function submitOvertimeRequestAction(params: {
 
     const loc = locations.find((l) => l.location_id === params.locationId);
     if (!loc) return { success: false, error: 'Selected site location was not found.' };
+    if (!isActiveSite(loc)) return { success: false, error: closedSiteMessage };
     if (emp.location_id !== loc.location_id) {
       return { success: false, error: 'Employee is not assigned to the selected site.' };
     }

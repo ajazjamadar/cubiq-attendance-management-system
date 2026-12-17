@@ -30,6 +30,7 @@ export const TAB_HEADERS = {
     'Longitude',
     'Radius',
     'Supervisor ID',
+    'Shift start', 'Shift end', 'Grace minutes', 'Full day hours', 'Half day hours', 'Status',
   ],
   [TABS.EMPLOYEES]: ['Employee ID', 'Name', 'Phone', 'Designation', 'Location ID', 'Status'],
   [TABS.ATTENDANCE]: [
@@ -141,6 +142,13 @@ export async function initializeSpreadsheetTabs(): Promise<boolean> {
           range: `${tab}!A1`,
           valueInputOption: 'USER_ENTERED',
           requestBody: { values: [headers] },
+        });
+      } else if (tab === TABS.LOCATIONS && currentHeaders.length < headers.length) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: sheetId,
+          range: `${tab}!${String.fromCharCode(65 + currentHeaders.length)}1`,
+          valueInputOption: 'RAW',
+          requestBody: { values: [headers.slice(currentHeaders.length)] },
         });
       } else if (tab === TABS.USERS) {
         if (!currentHeaders.includes('Employee ID')) {

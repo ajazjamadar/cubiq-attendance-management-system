@@ -2,12 +2,12 @@ import { getSession } from './auth';
 import { getAllLocations, getAllEmployees } from './db';
 import { AuthSession } from '@/types';
 import { redirect } from 'next/navigation';
-import { canAccessWorkspace, getRoleHome, isAdminOrHigher } from './roles';
+import { SIGN_IN_PATH, canAccessWorkspace, getRoleHome, isAdminOrHigher } from './roles';
 
-export async function requireWorkspacePage(workspace: 'admin' | 'administrator' | 'supervisor' | 'employee'): Promise<AuthSession> {
+export async function requireWorkspacePage(workspace: 'admin' | 'administrator' | 'supervisor' | 'employee' | 'account'): Promise<AuthSession> {
   const session = await getSession();
   if (!session) {
-    redirect(workspace === 'admin' ? '/admin-login' : workspace === 'administrator' ? '/administrator-login' : '/login');
+    redirect(SIGN_IN_PATH);
   }
   if (!canAccessWorkspace(session.role, workspace)) redirect(getRoleHome(session.role));
   return session;

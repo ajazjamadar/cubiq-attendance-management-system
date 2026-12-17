@@ -7,6 +7,13 @@ const nextConfig = {
       bodySizeLimit: '2mb',
     },
   },
+  async redirects() {
+    return ['/login', '/admin-login', '/administrator-login', '/register'].map(source => ({
+      source,
+      destination: '/workspace',
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {

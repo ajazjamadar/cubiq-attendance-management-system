@@ -1,6 +1,7 @@
 import { CalendarCheck, MapPin, UserRound } from 'lucide-react';
 import { requireWorkspacePage } from '@/lib/rls';
 import { getAllEmployees, getAttendanceRecords } from '@/lib/db';
+import { SIGN_IN_PATH } from '@/lib/roles';
 import { redirect } from 'next/navigation';
 
 export const revalidate = 0;
@@ -12,7 +13,7 @@ export default async function EmployeePortalPage() {
     getAttendanceRecords(),
   ]);
   const employee = employees.find((item) => item.employee_id === session.employee_id);
-  if (!employee || employee.status !== 'ACTIVE') redirect('/login');
+  if (!employee || employee.status !== 'ACTIVE') redirect(SIGN_IN_PATH);
 
   const records = attendance
     .filter((record) => record.employee_id === employee.employee_id)

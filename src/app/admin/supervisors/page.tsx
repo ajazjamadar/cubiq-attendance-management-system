@@ -1,3 +1,4 @@
+import { isActiveSite } from '@/lib/sites';
 import { requireWorkspacePage } from '@/lib/rls';
 import React from 'react';
 import { getAllUsers, getAllLocations } from '@/lib/db';
@@ -23,7 +24,7 @@ export default async function AdminSupervisorsPage() {
         </p>
       </div>
 
-      <SupervisorsManagerClient initialSupervisors={supervisors} locations={locations} />
+      <SupervisorsManagerClient initialSupervisors={supervisors} locations={locations.filter(isActiveSite)} />
     </div>
   );
 }

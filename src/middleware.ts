@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 import type { UserRole } from '@/types';
-import { USER_ROLES, canAccessWorkspace, classifyPath, getPortalLogin, getRoleHome } from '@/lib/roles';
+import { SIGN_IN_PATH, USER_ROLES, canAccessWorkspace, classifyPath, getRoleHome } from '@/lib/roles';
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -30,8 +30,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!role) {
-    const portal = workspace === 'administrator' || workspace === 'admin' ? workspace : 'team';
-    const url = new URL(getPortalLogin(portal), request.url);
+    const url = new URL(SIGN_IN_PATH, request.url);
     url.searchParams.set('redirect', pathname + request.nextUrl.search);
     return NextResponse.redirect(url);
   }

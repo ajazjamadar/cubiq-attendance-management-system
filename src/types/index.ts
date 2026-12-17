@@ -53,7 +53,7 @@ export interface SiteLocation {
   radius: number; // in meters
   supervisor_id?: string;
   supervisor_name?: string;
-  status?: UserStatus;
+  status?: UserStatus | 'COMPLETED';
   timezone?: string; // e.g. 'Asia/Kolkata'
   // Custom attendance shift timings per site
   shift_start?: string; // HH:mm e.g. '09:00'

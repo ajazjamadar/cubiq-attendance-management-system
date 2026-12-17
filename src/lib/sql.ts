@@ -1,3 +1,4 @@
+import { closedSiteMessage, openShiftMessage, type SiteState } from './sites';
 import { Shift, validateCheckout, validateShift } from './shifts';
 import { Pool, PoolClient } from 'pg';
 import { parseIntoClientConfig } from 'pg-connection-string';
@@ -714,6 +715,22 @@ export async function sqlUpdateLocation(location: SiteLocation): Promise<void> {
   );
 }
 
+export async function sqlSetSiteState(id: string, status: SiteState): Promise<void> {
+  await withSqlRlsContext({}, async client => {
+    const { rows } = await client.query('SELECT location_name FROM locations WHERE location_id = $1 FOR UPDATE', [id]);
+    if (!rows.length) throw new Error('Site not found.');
+    if (status === 'COMPLETED') {
+      const open = await client.query(
+        `SELECT 1 FROM attendance WHERE location_name = $1 AND status <> 'ABSENT' AND COALESCE(check_out, '') IN ('', '-')
+         UNION ALL
+         SELECT 1 FROM supervisor_attendance WHERE location_name = $1 AND COALESCE(check_out, '') IN ('', '-')
+         LIMIT 1`, [rows[0].location_name]);
+      if (open.rowCount) throw new Error(openShiftMessage);
+    }
+    await client.query('UPDATE locations SET status = $1 WHERE location_id = $2', [status, id]);
+  });
+}
+
 export async function sqlDeleteLocation(locationId: string): Promise<void> {
   await initializeSqlTables();
   const pool = getPool();
@@ -833,10 +850,16 @@ async function writeShift(
   table: 'attendance' | 'supervisor_attendance',
   change: Partial<Shift> & { attendance_id: string },
   operation: 'insert' | 'update' | 'checkout',
-  write: (client: PoolClient) => Promise<unknown>
+  write: (client: PoolClient) => Promise<unknown>,
+  siteId?: string
 ) {
   const key = table === 'attendance' ? 'employee_id' : 'supervisor_id';
   await withSqlRlsContext({}, async client => {
+    // Hold the site open until the punch commits, even when an admin closes it concurrently.
+    if (operation === 'insert') {
+      const site = await client.query("SELECT 1 FROM locations WHERE location_id = $1 AND status = 'ACTIVE' FOR SHARE", [siteId]);
+      if (!site.rowCount) throw new Error(closedSiteMessage);
+    }
     const current: Shift | undefined = operation === 'insert' ? undefined :
       (await client.query(`SELECT * FROM ${table} WHERE attendance_id = $1 FOR UPDATE`, [change.attendance_id])).rows[0];
     if (!current && operation !== 'insert') throw new Error('Attendance record was not found.');
@@ -850,7 +873,7 @@ async function writeShift(
   });
 }
 
-export async function sqlRecordEmployeeCheckIn(record: AttendanceRecord): Promise<void> {
+export async function sqlRecordEmployeeCheckIn(record: AttendanceRecord, siteId: string): Promise<void> {
   await writeShift('attendance', record, 'insert', client => client.query(
     `INSERT INTO attendance (attendance_id, employee_id, name, date, check_in, check_out, latitude, longitude, status, location_name, notes)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
@@ -867,7 +890,7 @@ export async function sqlRecordEmployeeCheckIn(record: AttendanceRecord): Promis
       record.location_name || '',
       record.notes || null,
     ]
-  ));
+  ), siteId);
 }
 
 export async function sqlRecordEmployeeCheckOut(
@@ -938,7 +961,7 @@ export async function sqlGetSupervisorAttendanceRecords(
 }
 
 export async function sqlRecordSupervisorCheckIn(
-  record: SupervisorAttendanceRecord
+  record: SupervisorAttendanceRecord, siteId: string
 ): Promise<void> {
   await writeShift('supervisor_attendance', record, 'insert', client => client.query(
     `INSERT INTO supervisor_attendance (attendance_id, supervisor_id, name, date, check_in, check_out, latitude, longitude, location_name, notes)
@@ -955,7 +978,7 @@ export async function sqlRecordSupervisorCheckIn(
       record.location_name || '',
       record.notes || null,
     ]
-  ));
+  ), siteId);
 }
 
 export async function sqlRecordSupervisorCheckOut(

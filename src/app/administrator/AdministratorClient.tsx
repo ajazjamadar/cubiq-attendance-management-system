@@ -11,7 +11,7 @@ import {
   toggleAccountStatusByAdministratorAction,
   updateAccountByAdministratorAction,
 } from '@/app/actions/administrator';
-import { formatRoleLabel, getPortalLogin, getRolePortal } from '@/lib/roles';
+import { SIGN_IN_PATH, formatRoleLabel } from '@/lib/roles';
 import PageHeader from '@/components/ui/PageHeader';
 import KpiCard from '@/components/ui/KpiCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -36,7 +36,6 @@ import {
   Boxes,
   CalendarCheck,
   Banknote,
-  FileSpreadsheet,
   Sliders,
   Compass,
   ArrowRight,
@@ -74,14 +73,13 @@ const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
 
 const MODULE_LINKS = [
   { href: '/admin', label: 'Overview', desc: 'Daily KPIs & site breakdown', icon: Boxes },
-  { href: '/admin/attendance', label: 'Attendance & OT', desc: 'Logs, corrections & overtime', icon: CalendarCheck },
-  { href: '/admin/locations', label: 'Sites & Geofences', desc: 'GPS boundaries & shifts', icon: MapPin },
-  { href: '/admin/supervisors', label: 'Supervisors', desc: 'Field supervisor accounts', icon: ShieldCheck },
   { href: '/admin/employees', label: 'Employees', desc: 'Workforce directory & logins', icon: Users },
-  { href: '/admin/payroll', label: 'Payroll & Salary', desc: 'Payslips & finalized runs', icon: Banknote },
-  { href: '/admin/reports', label: 'Reports & Export', desc: 'CSV & monthly attendance sheets', icon: FileSpreadsheet },
-  { href: '/admin/system', label: 'System & Backups', desc: 'JSON backups, API keys & logs', icon: Sliders },
-  { href: '/supervisor', label: 'Field Portal', desc: 'Live supervisor check-in view', icon: Compass },
+  { href: '/admin/supervisors', label: 'Supervisors', desc: 'Field supervisor accounts', icon: ShieldCheck },
+  { href: '/admin/locations', label: 'Work sites', desc: 'Manage, complete or reopen sites', icon: MapPin },
+  { href: '/admin/attendance', label: 'Attendance', desc: 'Logs, overtime & exports', icon: CalendarCheck },
+  { href: '/admin/payroll', label: 'Payroll', desc: 'Payslips & finalized runs', icon: Banknote },
+  { href: '/supervisor', label: 'Field portal', desc: 'Live supervisor check-in view', icon: Compass },
+  { href: '/admin/system', label: 'System & backups', desc: 'Backups, API keys & logs', icon: Sliders },
 ];
 
 export default function AdministratorClient({
@@ -439,7 +437,7 @@ export default function AdministratorClient({
     if (!credentialsBanner) return;
     const text = [
       `CUBIQ OPS Account Credentials (${formatRoleLabel(credentialsBanner.role)})`,
-      `Login URL: ${window.location.origin}${getPortalLogin(getRolePortal(credentialsBanner.role))}`,
+      `Login URL: ${window.location.origin}${SIGN_IN_PATH}`,
       `Name: ${credentialsBanner.name}`,
       `Username: ${credentialsBanner.username}`,
       `Password: ${credentialsBanner.password}`,
@@ -565,7 +563,7 @@ export default function AdministratorClient({
         <KpiCard
           label="Workforce & Sites"
           value={`${employees.length} / ${locations.length}`}
-          hint={`${employees.filter((e) => e.status === 'ACTIVE').length} active employees across ${locations.length} sites`}
+          hint={`${employees.filter((e) => e.status === 'ACTIVE').length} active employees · ${locations.length} active sites`}
           icon={<Users className="w-4 h-4" />}
           accent="success"
         />

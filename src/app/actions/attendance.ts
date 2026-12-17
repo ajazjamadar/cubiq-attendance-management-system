@@ -1,5 +1,7 @@
 'use server';
 
+import { isActiveSite, closedSiteMessage } from '@/lib/sites';
+
 import {
   getLocationById,
   getAllLocations,
@@ -79,6 +81,7 @@ export async function markEmployeeCheckInAction(params: {
     const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
 
     const location = await getLocationById(locationId);
+    if (location && !isActiveSite(location)) return { success: false, message: closedSiteMessage };
     if (!location) {
       return { success: false, message: 'Assigned site location was not found.' };
     }
@@ -149,7 +152,7 @@ export async function markEmployeeCheckInAction(params: {
       notes: params.notes,
     };
 
-    await recordEmployeeCheckIn(record);
+    await recordEmployeeCheckIn(record, location.location_id);
     revalidatePath('/supervisor/history');
     revalidatePath('/employee');
     await trackEvent({
@@ -287,6 +290,7 @@ export async function markSupervisorCheckInAction(params: {
     if (!location) {
       return { success: false, message: 'Assigned site location not found.' };
     }
+    if (!isActiveSite(location)) return { success: false, message: closedSiteMessage };
 
     if (!isAdminOverride) {
       if (isNaN(latitude) || isNaN(longitude)) {
@@ -330,7 +334,7 @@ export async function markSupervisorCheckInAction(params: {
       notes: params.notes,
     };
 
-    await recordSupervisorCheckIn(record);
+    await recordSupervisorCheckIn(record, location.location_id);
     revalidatePath('/supervisor');
     revalidatePath('/admin');
     revalidatePath('/admin/attendance');
@@ -410,6 +414,7 @@ export async function adminCreateAttendanceAction(params: {
     if (!location) {
       return { success: false, error: 'Selected site location does not exist.' };
     }
+    if (!isActiveSite(location)) return { success: false, error: closedSiteMessage };
 
     if (params.targetType === 'EMPLOYEE') {
       const employees = await getAllEmployees();
@@ -439,7 +444,7 @@ export async function adminCreateAttendanceAction(params: {
         notes: params.notes || `Recorded by Admin (${session.name})`,
       };
 
-      await recordEmployeeCheckIn(record);
+      await recordEmployeeCheckIn(record, location.location_id);
       revalidatePath('/admin');
       revalidatePath('/admin/attendance');
       revalidatePath('/admin/reports');
@@ -464,7 +469,7 @@ export async function adminCreateAttendanceAction(params: {
         notes: params.notes || `Recorded by Admin (${session.name})`,
       };
 
-      await recordSupervisorCheckIn(record);
+      await recordSupervisorCheckIn(record, location.location_id);
       revalidatePath('/admin');
       revalidatePath('/admin/attendance');
       revalidatePath('/admin/reports');
@@ -665,6 +670,7 @@ export async function adminSaveMonthlySheetAction(params: {
     if (!location) {
       return { success: false, error: 'Selected site location does not exist.' };
     }
+    if (!isActiveSite(location)) return { success: false, error: closedSiteMessage };
 
     const multiple = new Set<string>();
     const existingByDate = new Map<string, AttendanceRecord>();
@@ -725,7 +731,7 @@ export async function adminSaveMonthlySheetAction(params: {
             status: 'ABSENT',
             location_name: location.location_name,
             notes: item.notes || `Monthly sheet (${session.name})`,
-          });
+          }, location.location_id);
           createdCount += 1;
         }
         continue;
@@ -785,7 +791,7 @@ export async function adminSaveMonthlySheetAction(params: {
           status: finalStatus,
           location_name: location.location_name,
           notes: item.notes || `Monthly sheet (${session.name})`,
-        });
+        }, location.location_id);
         createdCount += 1;
       }
     }

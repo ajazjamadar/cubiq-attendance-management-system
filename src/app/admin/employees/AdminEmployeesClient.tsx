@@ -1,5 +1,6 @@
 'use client';
 
+import { isActiveSite } from '@/lib/sites';
 import React, { useState, useMemo } from 'react';
 import { Employee, SiteLocation, UserStatus } from '@/types';
 import {
@@ -51,7 +52,7 @@ export default function AdminEmployeesClient({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [designation, setDesignation] = useState('');
-  const [locationId, setLocationId] = useState(locations[0]?.location_id || '');
+  const [locationId, setLocationId] = useState(locations.find(isActiveSite)?.location_id || '');
 
   // Form states for Edit
   const [editName, setEditName] = useState('');
@@ -526,7 +527,7 @@ export default function AdminEmployeesClient({
                   className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
                   <option value="">-- Select Work Site Location --</option>
-                  {locations.map((loc) => (
+                  {locations.filter(isActiveSite).map((loc) => (
                     <option key={loc.location_id} value={loc.location_id}>
                       {loc.location_name} ({loc.address})
                     </option>
@@ -641,9 +642,9 @@ export default function AdminEmployeesClient({
                   onChange={(e) => setEditLocationId(e.target.value)}
                   className="mt-1 w-full px-3 py-2 text-sm bg-white dark:bg-matte-850 border border-storm-200 dark:border-white/10 rounded-lg text-storm-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
-                  {locations.map((loc) => (
+                  {locations.filter(loc => isActiveSite(loc) || loc.location_id === editingEmployee.location_id).map((loc) => (
                     <option key={loc.location_id} value={loc.location_id}>
-                      {loc.location_name} ({loc.address})
+                      {loc.location_name} ({loc.address}){!isActiveSite(loc) && ' · Closed'}
                     </option>
                   ))}
                 </select>

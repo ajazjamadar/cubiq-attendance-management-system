@@ -1,5 +1,7 @@
 'use server';
 
+import { isActiveSite } from '@/lib/sites';
+
 import { getFieldReports, getLocationById, upsertFieldReport } from '@/lib/db';
 import { requireAdminOrSupervisorSession } from '@/lib/rls';
 import { FieldReport } from '@/types';
@@ -24,7 +26,7 @@ export async function saveDailyFieldReportAction(input: {
     const location = await getLocationById(input.locationId);
     if (
       !location ||
-      location.status === 'INACTIVE' ||
+      !isActiveSite(location) ||
       location.supervisor_id !== session.user_id
     ) {
       return { success: false, error: 'You can only update reports for your assigned site.' };

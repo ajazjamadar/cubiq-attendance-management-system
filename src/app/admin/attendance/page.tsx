@@ -46,7 +46,8 @@ export default async function AdminAttendancePage({ searchParams }: PageProps) {
     getOvertimeRequests(),
   ]);
 
-  const supervisors = users.filter((u) => u.role === 'SUPERVISOR');
+  const supervisors = users.filter(u => u.role === 'SUPERVISOR')
+    .map(({ user_id, name, username }) => ({ user_id, name, username }));
 
   return (
     <AdminAttendanceClient

@@ -1,5 +1,6 @@
 'use client';
 
+import { isActiveSite } from '@/lib/sites';
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -46,7 +47,6 @@ import {
   X,
   Loader2,
   Download,
-  Compass,
   ChevronLeft,
   ChevronRight,
   TableProperties,
@@ -57,7 +57,7 @@ import {
 
 interface Props {
   employees: Employee[];
-  supervisors: User[];
+  supervisors: Pick<User, 'user_id' | 'name' | 'username'>[];
   locations: SiteLocation[];
   initialEmployeeAttendance: AttendanceRecord[];
   initialSupervisorAttendance: SupervisorAttendanceRecord[];
@@ -117,7 +117,12 @@ export default function AdminAttendanceClient({
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [targetType, setTargetType] = useState<'EMPLOYEE' | 'SUPERVISOR'>('EMPLOYEE');
   const [targetId, setTargetId] = useState(employees[0]?.employee_id || '');
-  const [locationId, setLocationId] = useState(locations[0]?.location_id || '');
+  const activeSites = useMemo(() => locations.filter(isActiveSite), [locations]);
+  const eligibleEmployees = useMemo(() => {
+    const ids = new Set(activeSites.map(site => site.location_id));
+    return employees.filter(e => ids.has(e.location_id));
+  }, [employees, activeSites]);
+  const [locationId, setLocationId] = useState(activeSites[0]?.location_id || '');
   const [date, setDate] = useState(() => getDateInTimeZone());
   const [checkIn, setCheckIn] = useState('09:00');
   const [checkOut, setCheckOut] = useState('');
@@ -212,7 +217,7 @@ export default function AdminAttendanceClient({
       if (locationFilter !== 'ALL') {
         const mappedLocId = empLocMap.get(r.employee_id);
         const targetLocName = locNameByIdMap.get(locationFilter);
-        if (mappedLocId !== locationFilter && r.location_name !== targetLocName) {
+        if (r.location_name ? r.location_name !== targetLocName : mappedLocId !== locationFilter) {
           return false;
         }
       }
@@ -239,7 +244,7 @@ export default function AdminAttendanceClient({
       if (locationFilter !== 'ALL') {
         const targetLocName = locNameByIdMap.get(locationFilter);
         const assignedLoc = locations.find((l) => l.supervisor_id === r.supervisor_id);
-        if (r.location_name !== targetLocName && assignedLoc?.location_id !== locationFilter) {
+        if (r.location_name ? r.location_name !== targetLocName : assignedLoc?.location_id !== locationFilter) {
           return false;
         }
       }
@@ -312,9 +317,9 @@ export default function AdminAttendanceClient({
 
   const openAddModal = (type: 'EMPLOYEE' | 'SUPERVISOR') => {
     setTargetType(type);
-    const worker = employees.find(e => e.location_id === locationFilter) || employees[0];
+    const worker = eligibleEmployees.find(e => e.location_id === locationFilter) || eligibleEmployees[0];
     setTargetId(type === 'EMPLOYEE' ? worker?.employee_id || '' : supervisors[0]?.user_id || '');
-    const defaultLoc = locationByIdMap.get(type === 'EMPLOYEE' ? worker?.location_id : locationFilter) || locations[0];
+    const defaultLoc = activeSites.find(site => site.location_id === (type === 'EMPLOYEE' ? worker?.location_id : locationFilter)) || activeSites[0];
     setLocationId(defaultLoc?.location_id || '');
     const today = getDateInTimeZone(defaultLoc?.timezone);
     setDate(dateFilter || today);
@@ -563,7 +568,7 @@ export default function AdminAttendanceClient({
               className={viewMode === 'OT_REVIEW' ? 'btn-primary' : 'btn-secondary'}
             >
               <ClipboardCheck className="w-4 h-4" />
-              <span>Overtime to Review</span>
+              <span>Overtime review</span>
               {pendingOtCount > 0 && (
                 <span className="ml-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-brand-400 text-[#111315]">
                   {pendingOtCount}
@@ -576,14 +581,15 @@ export default function AdminAttendanceClient({
               className={viewMode === 'MONTHLY_SHEET' ? 'btn-primary' : 'btn-secondary'}
             >
               <TableProperties className="w-4 h-4" />
-              <span>31-Day Monthly Sheet</span>
+              <span>Monthly sheet</span>
             </button>
-            <Link href="/supervisor" className="btn-secondary">
-              <Compass className="w-4 h-4 text-brand-700 dark:text-brand-400" />
-              <span>Field Portal</span>
+            <Link href="/admin/reports" className="btn-secondary">
+              <Download className="w-4 h-4 text-brand-700 dark:text-brand-400" />
+              <span>Attendance export</span>
             </Link>
             <button
               type="button"
+              disabled={!activeSites.length || !(activeTab === 'EMPLOYEE' ? eligibleEmployees : supervisors).length}
               onClick={() => openAddModal(activeTab)}
               className="btn-primary"
             >
@@ -1057,7 +1063,7 @@ export default function AdminAttendanceClient({
                   className="control-input w-full"
                 >
                   {targetType === 'EMPLOYEE'
-                    ? employees.map((emp) => (
+                    ? eligibleEmployees.map((emp) => (
                         <option key={emp.employee_id} value={emp.employee_id}>
                           {emp.name} ({emp.employee_id})
                         </option>
@@ -1080,7 +1086,7 @@ export default function AdminAttendanceClient({
                   onChange={(e) => setLocationId(e.target.value)}
                   className="control-input w-full"
                 >
-                  {locations.map((loc) => (
+                  {activeSites.map((loc) => (
                     <option key={loc.location_id} value={loc.location_id}>
                       {loc.location_name}
                     </option>

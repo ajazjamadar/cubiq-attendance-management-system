@@ -9,7 +9,7 @@ import {
   deleteMyAccountAction,
   updateAccountEmailSettingsAction,
 } from '@/app/actions/auth';
-import { isAdminOrHigher } from '@/lib/roles';
+import { SIGN_IN_PATH, formatRoleLabel, isAdminOrHigher } from '@/lib/roles';
 import {
   User,
   ShieldCheck,
@@ -116,7 +116,7 @@ export default function AccountClient({ session }: Props) {
       setError(res.error || 'Could not delete account.');
       setLoading(false);
     } else {
-      router.push('/login');
+      router.replace(SIGN_IN_PATH);
       router.refresh();
     }
   };
@@ -144,7 +144,7 @@ export default function AccountClient({ session }: Props) {
             </span>
             <div className="flex items-center gap-1.5 font-bold text-brand-600 dark:text-brand-400">
               <ShieldCheck className="w-4 h-4" />
-              {session.role}
+              {formatRoleLabel(session.role)}
             </div>
           </div>
 

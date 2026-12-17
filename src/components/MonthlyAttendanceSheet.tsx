@@ -1,5 +1,6 @@
 'use client';
 
+import { isActiveSite } from '@/lib/sites';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Employee, SiteLocation, AttendanceRecord, AttendanceStatus } from '@/types';
 import { calculateHoursWorked, classifyShiftType, dailyHours } from '@/lib/attendance-utils';
@@ -597,7 +598,7 @@ export default function MonthlyAttendanceSheet({
             <button
               type="button"
               onClick={handleSaveSheet}
-              disabled={saving}
+              disabled={saving || (!!activeLocation && !isActiveSite(activeLocation))}
               className="btn-primary"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -718,7 +719,7 @@ export default function MonthlyAttendanceSheet({
           >
             {locations.map((loc) => (
               <option key={loc.location_id} value={loc.location_id}>
-                {loc.location_name}
+                {loc.location_name}{!isActiveSite(loc) && ' · Closed'}
               </option>
             ))}
           </select>
@@ -1059,7 +1060,7 @@ export default function MonthlyAttendanceSheet({
             <button
               type="button"
               onClick={handleSaveSheet}
-              disabled={saving}
+              disabled={saving || (!!activeLocation && !isActiveSite(activeLocation))}
               className="btn-primary min-h-[40px] text-xs"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
