@@ -1,4 +1,22 @@
-import { CheckInValidationResult } from '@/types';
+import type { CheckInValidationResult, SiteLocation } from '@/types';
+
+export const MAX_GEOFENCE_METERS = 100;
+const MAX_READING_AGE_MS = 60_000;
+
+export interface GpsReading {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  timestamp: number;
+}
+
+export function effectiveRadius(radius: number): number {
+  return Number.isFinite(radius) && radius > 0 ? Math.min(radius, MAX_GEOFENCE_METERS) : 0;
+}
+
+function validPoint(lat: number, lng: number) {
+  return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180;
+}
 
 /**
  * Calculates the great-circle distance between two points on the Earth's surface
@@ -23,13 +41,14 @@ export function calculateDistanceInMeters(
   const lat1Rad = toRadians(lat1);
   const lat2Rad = toRadians(lat2);
 
-  const a =
+  const haversine =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.sin(dLon / 2) * Math.sin(dLon / 2) * Math.cos(lat1Rad) * Math.cos(lat2Rad);
 
+  const a = Math.min(1, Math.max(0, haversine));
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-  return Math.round(R * c);
+  return R * c;
 }
 
 function toRadians(degrees: number): number {
@@ -46,17 +65,43 @@ export function validateGeofence(
   siteLon: number,
   allowedRadiusMeters: number
 ): CheckInValidationResult {
-  const distanceMeters = calculateDistanceInMeters(userLat, userLon, siteLat, siteLon);
-  const isValid = distanceMeters <= allowedRadiusMeters;
-
+  const radius = effectiveRadius(allowedRadiusMeters);
+  if (!radius || !validPoint(siteLat, siteLon) || !validPoint(userLat, userLon)) {
+    return {
+      isValid: false, distanceMeters: NaN, allowedRadiusMeters: radius,
+      message: !radius || !validPoint(siteLat, siteLon)
+        ? 'Ask an administrator to check the work site coordinates and radius.'
+        : 'Location unavailable. Allow precise location access and try again.',
+    };
+  }
+  const measured = calculateDistanceInMeters(userLat, userLon, siteLat, siteLon);
+  // Allow only floating-point error from subtracting coordinates at the exact boundary.
+  const distanceMeters = Math.abs(measured - radius) < 1e-8 ? radius : measured;
+  const isValid = distanceMeters <= radius;
   return {
-    isValid,
-    distanceMeters,
-    allowedRadiusMeters,
+    isValid, distanceMeters, allowedRadiusMeters: radius,
     message: isValid
-      ? `Within allowed radius (${distanceMeters}m from site center, allowed: ${allowedRadiusMeters}m).`
-      : `You are not within your assigned work location. Distance is ${distanceMeters}m (Allowed radius: ${allowedRadiusMeters}m).`,
+      ? `Inside the work site boundary (${formatDistance(distanceMeters)}).`
+      : `Outside the work site boundary. Your location is ${formatDistance(distanceMeters)} from the site centre. Move within ${radius} m and retry.`,
   };
+}
+
+export function validateAttendancePosition(
+  reading: GpsReading | undefined,
+  site: Pick<SiteLocation, 'latitude' | 'longitude' | 'radius'>,
+  now = Date.now()
+): CheckInValidationResult {
+  const result = validateGeofence(
+    reading?.latitude ?? NaN, reading?.longitude ?? NaN, site.latitude, site.longitude, site.radius
+  );
+  if (!result.isValid || !reading) return result;
+  if (!Number.isFinite(reading.timestamp) || Math.abs(now - reading.timestamp) > MAX_READING_AGE_MS) {
+    return { ...result, isValid: false, message: 'A fresh location is required. Check your device clock and try again.' };
+  }
+  if (!Number.isFinite(reading.accuracy) || reading.accuracy <= 0 || reading.accuracy > result.allowedRadiusMeters) {
+    return { ...result, isValid: false, message: 'GPS accuracy is too low. Enable precise location, move outdoors and try again.' };
+  }
+  return result;
 }
 
 /**
@@ -64,7 +109,7 @@ export function validateGeofence(
  */
 export function formatDistance(meters: number): string {
   if (meters < 1000) {
-    return `${meters} m`;
+    return `${Math.ceil(meters * 10) / 10} m`;
   }
   return `${(meters / 1000).toFixed(2)} km`;
 }

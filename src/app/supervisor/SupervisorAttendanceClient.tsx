@@ -13,7 +13,8 @@ import {
   SupervisorAttendanceRecord,
   OvertimeRequest,
 } from '@/types';
-import { calculateDistanceInMeters } from '@/lib/geo';
+import { validateAttendancePosition, formatDistance, type GpsReading } from '@/lib/geo';
+import { getCurrentGpsReading } from '@/lib/gps';
 import { evaluatePunctuality } from '@/lib/attendance-utils';
 import {
   markEmployeeCheckInAction,
@@ -21,7 +22,6 @@ import {
 } from '@/app/actions/attendance';
 import { submitOvertimeRequestAction } from '@/app/actions/overtime';
 import { formatMinutesAsHHMM } from '@/lib/overtime-engine';
-import { isAdminOrHigher } from '@/lib/roles';
 import PageHeader from '@/components/ui/PageHeader';
 import KpiCard from '@/components/ui/KpiCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -36,7 +36,6 @@ import {
   UserCheck,
   Loader2,
   RefreshCw,
-  LocateFixed,
   WifiOff,
   Search,
   X,
@@ -89,7 +88,7 @@ export default function SupervisorAttendanceClient({
   const [otSubmitting, setOtSubmitting] = useState(false);
 
   // GPS state
-  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [position, setPosition] = useState<GpsReading | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [showMap, setShowMap] = useState(false);
 
@@ -108,32 +107,17 @@ export default function SupervisorAttendanceClient({
   const [employeeStatusFilter, setEmployeeStatusFilter] = useState<'ALL' | 'PRESENT' | 'PENDING' | 'OPEN'>('ALL');
   const [useCustomTime, setUseCustomTime] = useState(false);
   const [customTime, setCustomTime] = useState('09:00');
-  const [adminBypassGeofence, setAdminBypassGeofence] = useState(false);
 
-  const getGpsPosition = async (): Promise<{ lat: number; lng: number }> => {
-    return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) {
-        reject(new Error('Geolocation is not supported by your browser.'));
-        return;
-      }
-      setGpsLoading(true);
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const coords = {
-            lat: parseFloat(pos.coords.latitude.toFixed(6)),
-            lng: parseFloat(pos.coords.longitude.toFixed(6)),
-          };
-          setUserCoords(coords);
-          setGpsLoading(false);
-          resolve(coords);
-        },
-        (err) => {
-          setGpsLoading(false);
-          reject(err);
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-      );
-    });
+  const getGpsPosition = async () => {
+    setGpsLoading(true);
+    setPosition(null);
+    try {
+      const reading = await getCurrentGpsReading();
+      setPosition(reading);
+      return reading;
+    } finally {
+      setGpsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -157,33 +141,15 @@ export default function SupervisorAttendanceClient({
     getGpsPosition().catch(() => {});
   }, []);
 
-  const distanceToSite =
-    userCoords && currentLocation
-      ? calculateDistanceInMeters(
-          userCoords.lat,
-          userCoords.lng,
-          currentLocation.latitude,
-          currentLocation.longitude
-        )
-      : null;
-
-  const isWithinGeofence =
-    distanceToSite !== null && currentLocation
-      ? distanceToSite <= currentLocation.radius
-      : false;
-
-  const handleSimulateAtSite = () => {
-    if (!currentLocation) return;
-    setUserCoords({
-      lat: currentLocation.latitude,
-      lng: currentLocation.longitude,
-    });
-    setFeedback({
-      type: 'success',
-      message: 'Location set to site coordinates for testing.',
-      details: `Distance: 0m (Allowed radius: ${currentLocation.radius}m)`,
-    });
-  };
+  const preview = position && currentLocation
+    ? validateAttendancePosition(position, currentLocation)
+    : null;
+  const gpsLabel = gpsLoading ? 'Checking location…'
+    : !preview ? 'GPS unavailable · Retry'
+    : preview.isValid ? `Inside boundary · ${formatDistance(preview.distanceMeters)}`
+    : preview.distanceMeters > preview.allowedRadiusMeters
+      ? `Outside boundary · ${formatDistance(preview.distanceMeters)} / ${preview.allowedRadiusMeters} m`
+      : 'Refresh precise location';
 
   // Supervisor self clock in/out
   const today = getDateInTimeZone(currentLocation?.timezone, currentTime ?? new Date());
@@ -191,6 +157,7 @@ export default function SupervisorAttendanceClient({
     s => s.supervisor_id === session.user_id && s.date === today
   ));
   const myOpenShift = mySupervisorRecord && isOpenShift(mySupervisorRecord) ? mySupervisorRecord : undefined;
+  const shiftSite = myOpenShift && allLocations.find(site => site.location_name === myOpenShift.location_name);
   const shiftsByEmployee = useMemo(() => {
     const shifts = new Map<string, AttendanceRecord[]>();
     for (const rec of todayAttendance) {
@@ -212,26 +179,20 @@ export default function SupervisorAttendanceClient({
     setFeedback(null);
 
     try {
-      let coords = userCoords;
-      if (!coords && !(isAdminOrHigher(session.role) && adminBypassGeofence)) {
-        coords = await getGpsPosition();
-      }
+      const coords = await getGpsPosition();
 
       const res = await markSupervisorCheckInAction({
         supervisorId: session.user_id,
         supervisorName: session.name,
         locationId: currentLocation.location_id,
-        latitude: coords?.lat ?? currentLocation.latitude,
-        longitude: coords?.lng ?? currentLocation.longitude,
+        ...coords,
         customTime: useCustomTime ? customTime : undefined,
-        bypassGeofence: isAdminOrHigher(session.role) && adminBypassGeofence,
       });
 
       if (!res.success) {
         setFeedback({
           type: 'error',
           message: res.message || 'You are not within your assigned work location.',
-          details: res.details,
         });
       } else {
         setSupervisorAttendance(prev => [res.record!, ...prev.filter(r => r.attendance_id !== res.record!.attendance_id)]);
@@ -251,26 +212,20 @@ export default function SupervisorAttendanceClient({
     setFeedback(null);
 
     try {
-      let coords = userCoords;
-      if (!coords && !(isAdminOrHigher(session.role) && adminBypassGeofence)) {
-        coords = await getGpsPosition();
-      }
+      const coords = await getGpsPosition();
 
       const res = await markEmployeeCheckInAction({
         employeeId: employee.employee_id,
         employeeName: employee.name,
         locationId: currentLocation.location_id,
-        latitude: coords?.lat ?? currentLocation.latitude,
-        longitude: coords?.lng ?? currentLocation.longitude,
+        ...coords,
         customTime: useCustomTime ? customTime : undefined,
-        bypassGeofence: isAdminOrHigher(session.role) && adminBypassGeofence,
       });
 
       if (!res.success) {
         setFeedback({
           type: 'error',
           message: res.message,
-          details: res.details,
         });
       } else {
         setTodayAttendance(prev => [res.record!, ...prev.filter(r => r.attendance_id !== res.record!.attendance_id)]);
@@ -380,7 +335,7 @@ export default function SupervisorAttendanceClient({
             )}
 
             {myOpenShift && (
-              <CheckoutButton record={myOpenShift} timezone={currentLocation?.timezone} onComplete={time => {
+              <CheckoutButton onPosition={setPosition} record={myOpenShift} timezone={shiftSite?.timezone} locationId={shiftSite?.location_id} onComplete={time => {
                 setSupervisorAttendance(prev => prev.map(r => r.attendance_id === myOpenShift.attendance_id ? { ...r, check_out: time } : r));
                 setFeedback({ type: 'success', message: 'You checked out at ' + time });
               }} />
@@ -439,14 +394,8 @@ export default function SupervisorAttendanceClient({
                     {currentLocation.location_name}
                   </h2>
                   <StatusBadge
-                    status={isWithinGeofence ? 'VERIFIED' : userCoords ? 'LATE' : 'PENDING'}
-                    label={
-                      userCoords
-                        ? isWithinGeofence
-                          ? `Inside boundary (${distanceToSite}m)`
-                          : `Outside boundary (${distanceToSite}m / ${currentLocation.radius}m)`
-                        : 'Acquiring GPS'
-                    }
+                    status={preview?.isValid ? 'VERIFIED' : preview ? 'LATE' : 'PENDING'}
+                    label={gpsLabel}
                   />
                 </div>
                 <p className="text-xs text-storm-600 dark:text-[#A3AAB7]">
@@ -479,14 +428,6 @@ export default function SupervisorAttendanceClient({
                   <RefreshCw className={`w-3.5 h-3.5 ${gpsLoading ? 'animate-spin' : ''}`} />
                   <span>Refresh GPS</span>
                 </button>
-                {process.env.NODE_ENV === 'development' && <button
-                  type="button"
-                  onClick={handleSimulateAtSite}
-                  className="btn-secondary min-h-[40px] px-3 py-2 text-xs"
-                >
-                  <LocateFixed className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
-                  <span>Simulate at site</span>
-                </button>}
                 <button
                   type="button"
                   onClick={() => setShowMap((v) => !v)}
@@ -505,7 +446,7 @@ export default function SupervisorAttendanceClient({
                   initialLng={currentLocation.longitude}
                   radiusMeters={currentLocation.radius}
                   locationName={currentLocation.location_name}
-                  userLocation={userCoords}
+                  userLocation={position && { lat: position.latitude, lng: position.longitude }}
                   className="h-56 w-full rounded-xl border border-storm-200 dark:border-white/10"
                 />
               </div>
@@ -651,17 +592,6 @@ export default function SupervisorAttendanceClient({
             />
           )}
 
-          {isAdminOrHigher(session.role) && (
-            <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-brand-800 dark:text-brand-300 bg-brand-500/10 border border-brand-500/30 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={adminBypassGeofence}
-                onChange={(e) => setAdminBypassGeofence(e.target.checked)}
-                className="accent-brand-700"
-              />
-              <span>Admin GPS override</span>
-            </label>
-          )}
         </FilterBar>
 
         <ul className="glass-panel rounded-2xl divide-y divide-storm-200 dark:divide-white/10">
@@ -686,7 +616,7 @@ export default function SupervisorAttendanceClient({
                 </div>
                 {current && isOpenShift(current) ? (
                   <CheckoutButton record={current} timezone={currentLocation?.timezone} locationId={currentLocation?.location_id}
-                    bypassGeofence={isAdminOrHigher(session.role) && adminBypassGeofence}
+                    onPosition={setPosition}
                     onComplete={time => {
                       setTodayAttendance(prev => prev.map(r => r.attendance_id === current.attendance_id ? { ...r, check_out: time } : r));
                       setFeedback({ type: 'success', message: emp.name + ' checked out at ' + time });

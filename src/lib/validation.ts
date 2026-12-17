@@ -1,3 +1,5 @@
+import { MAX_GEOFENCE_METERS } from './geo';
+
 export interface ValidationResult<T = Record<string, unknown>> {
   valid: boolean;
   error?: string;
@@ -53,14 +55,14 @@ export function validateLocationInput(input: {
   if (!input.locationName || input.locationName.trim().length < 2) {
     fieldErrors.location_name = 'Site location name must be at least 2 characters.';
   }
-  if (isNaN(input.latitude) || input.latitude < -90 || input.latitude > 90) {
+  if (!Number.isFinite(input.latitude) || input.latitude < -90 || input.latitude > 90) {
     fieldErrors.latitude = 'Latitude must be between -90 and 90.';
   }
-  if (isNaN(input.longitude) || input.longitude < -180 || input.longitude > 180) {
+  if (!Number.isFinite(input.longitude) || input.longitude < -180 || input.longitude > 180) {
     fieldErrors.longitude = 'Longitude must be between -180 and 180.';
   }
-  if (isNaN(input.radius) || input.radius < 10 || input.radius > 20000) {
-    fieldErrors.radius = 'Geofence radius must be between 10 and 20,000 meters.';
+  if (!Number.isFinite(input.radius) || input.radius < 10 || input.radius > MAX_GEOFENCE_METERS) {
+    fieldErrors.radius = `Geofence radius must be between 10 and ${MAX_GEOFENCE_METERS} meters.`;
   }
   if (input.shiftStart && !isValidTimeString(input.shiftStart)) {
     fieldErrors.shift_start = 'Shift start must be in HH:MM format (e.g. 09:00).';

@@ -1,4 +1,5 @@
 import { isActiveSite, closedSiteMessage } from '@/lib/sites';
+import { validateAttendancePosition } from '@/lib/geo';
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
@@ -98,6 +99,16 @@ export async function POST(request: Request) {
     }
     if (!isActiveSite(location)) return NextResponse.json({ error: closedSiteMessage }, { status: 409 });
 
+    if (emp.status !== 'ACTIVE' || emp.location_id !== location.location_id) {
+      return NextResponse.json({ error: 'Employee is not active at this site.' }, { status: 403 });
+    }
+    const checkInPosition = validateAttendancePosition(body, location);
+    if (!checkInPosition.isValid) return NextResponse.json({ error: checkInPosition.message }, { status: 400 });
+    if (checkOutNorm !== '-') {
+      const checkOutPosition = validateAttendancePosition(body.checkout_position, location);
+      if (!checkOutPosition.isValid) return NextResponse.json({ error: checkOutPosition.message }, { status: 400 });
+    }
+
     const punctuality = evaluatePunctuality(
       checkInNorm,
       location.shift_start || '09:00',
@@ -111,8 +122,8 @@ export async function POST(request: Request) {
       date,
       check_in: checkInNorm,
       check_out: checkOutNorm,
-      latitude: location.latitude,
-      longitude: location.longitude,
+      latitude: body.latitude,
+      longitude: body.longitude,
       status: punctuality === 'LATE' ? 'LATE' : 'PRESENT',
       location_name: location.location_name,
       notes: 'Recorded via Backend API',

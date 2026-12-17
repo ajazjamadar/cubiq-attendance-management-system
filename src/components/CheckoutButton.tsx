@@ -4,26 +4,19 @@ import { useRef, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { markEmployeeCheckOutAction, markSupervisorCheckOutAction } from '@/app/actions/attendance';
 import { getDateInTimeZone, getTimeInTimeZone } from '@/lib/date-utils';
+import { getCurrentGpsReading } from '@/lib/gps';
+import type { GpsReading } from '@/lib/geo';
 import type { Shift } from '@/lib/shifts';
 
 interface Props {
   record: Shift;
   timezone?: string;
   locationId?: string;
-  bypassGeofence?: boolean;
+  onPosition?: (position: GpsReading | null) => void;
   onComplete?: (time: string) => void;
 }
 
-function locate() {
-  return new Promise<GeolocationCoordinates>((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error('This device does not support location verification.'));
-    navigator.geolocation.getCurrentPosition(position => resolve(position.coords),
-      () => reject(new Error('Allow location access and try again at the work site.')),
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
-  });
-}
-
-export default function CheckoutButton({ record, timezone, locationId, bypassGeofence, onComplete }: Props) {
+export default function CheckoutButton({ record, timezone, locationId, onPosition, onComplete }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [manual, setManual] = useState(false);
   const [time, setTime] = useState('');
@@ -38,13 +31,13 @@ export default function CheckoutButton({ record, timezone, locationId, bypassGeo
     setError('');
     try {
       const customTime = manual ? time : undefined;
-      const coords = !bypassGeofence && 'employee_id' in record ? await locate() : undefined;
+      onPosition?.(null);
+      const reading = await getCurrentGpsReading();
+      onPosition?.(reading);
+      const params = { attendanceId: record.attendance_id, customTime, locationId, ...reading };
       const result = 'employee_id' in record
-        ? await markEmployeeCheckOutAction({
-            attendanceId: record.attendance_id, customTime, locationId, bypassGeofence,
-            latitude: coords?.latitude, longitude: coords?.longitude,
-          })
-        : await markSupervisorCheckOutAction(record.attendance_id, customTime);
+        ? await markEmployeeCheckOutAction(params)
+        : await markSupervisorCheckOutAction(params);
       if (!result.success || !result.time) {
         setError(result.message);
         return;
@@ -74,6 +67,7 @@ export default function CheckoutButton({ record, timezone, locationId, bypassGeo
         <form className="space-y-4 text-sm font-normal" onSubmit={submit}>
           <h2 className="font-bold text-xl">Check out {record.name}</h2>
           <p>{record.date} · Checked in at {record.check_in}</p>
+          <p>Confirming checks your current location at {record.location_name || 'the shift site'}.</p>
           {!historical && (
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={manual} onChange={e => setManual(e.target.checked)} />

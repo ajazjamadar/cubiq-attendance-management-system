@@ -93,9 +93,11 @@ sequenceDiagram
 - **Session Protection**: HttpOnly signed JWT cookies, active-account verification, role-checked routes and actions, and site-level authorization.
 
 ### 2. 📍 Precision GPS Geofencing (Leaflet & OpenStreetMap)
-- Interactive map picker allows dragging pins or entering coordinates with customizable per-site radius (50m – 500m+).
-- Real-time client distance telemetry calculates proximity to work sites in meters before allowing check-in actions.
-- Built-in GPS simulator for developer testing and demonstration environments.
+- Set a site radius between 10 and 100 metres. The server caps older, wider settings at 100 metres. It uses the unrounded Haversine distance and includes the boundary.
+- Every live check-in and checkout requests the submitting device's current location. This verifies the supervisor's device when they mark a worker. Browser location can be inaccurate or spoofed.
+- Readings must be within 60 seconds of server time and report positive accuracy no worse than the site's radius. Accuracy never extends the permitted distance.
+- Admins can correct completed shifts on previous dates remotely. Creating or changing open shifts or today's attendance requires location verification.
+- `POST /api/v1/attendance` requires numeric `latitude`, `longitude`, `accuracy` (metres) and `timestamp` (Unix milliseconds). When submitting a check-out too, include a separate `checkout_position` object with the same four fields.
 
 ### 3. 💰 Automated Payroll & Salary Calculation Engine
 - Integrated in the Admin Dashboard with customized parameters:

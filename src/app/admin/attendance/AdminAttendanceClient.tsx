@@ -1,5 +1,7 @@
 'use client';
 
+import { saveWithLocation } from '@/lib/gps';
+
 import { isActiveSite } from '@/lib/sites';
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
@@ -263,7 +265,7 @@ export default function AdminAttendanceClient({
     const site = locations.find(loc => loc.location_name === record.location_name);
     return (
       <div className="mt-2">
-        <CheckoutButton record={record} timezone={site?.timezone} bypassGeofence
+        <CheckoutButton record={record} timezone={site?.timezone} locationId={site?.location_id}
           onComplete={time => {
             if ('employee_id' in record) {
               setEmpRecords(prev => prev.map(r => r.attendance_id === record.attendance_id ? { ...r, check_out: time, status: r.status === 'CHECKED_IN' ? 'PRESENT' : r.status } : r));
@@ -416,7 +418,8 @@ export default function AdminAttendanceClient({
     setLoading(true);
     setModalError(null);
 
-    const res = await adminCreateAttendanceAction({
+    const res = await saveWithLocation(position => adminCreateAttendanceAction({
+      position,
       targetType,
       targetId,
       locationId,
@@ -425,7 +428,7 @@ export default function AdminAttendanceClient({
       checkOut: checkOut.trim() || '-',
       status: targetType === 'EMPLOYEE' ? status : undefined,
       notes,
-    });
+    }));
 
     if (!res.success) {
       setModalError(res.error || 'Failed to add attendance.');
@@ -461,7 +464,8 @@ export default function AdminAttendanceClient({
     setLoading(true);
     setModalError(null);
 
-    const res = await adminUpdateAttendanceAction({
+    const res = await saveWithLocation(position => adminUpdateAttendanceAction({
+      position,
       targetType: editingItem.type,
       attendanceId: editingItem.attendanceId,
       date: editingItem.date,
@@ -469,7 +473,7 @@ export default function AdminAttendanceClient({
       checkOut: editingItem.checkOut.trim() || '-',
       status: editingItem.status,
       notes: editingItem.notes,
-    });
+    }));
 
     if (!res.success) {
       setModalError(res.error || 'Failed to update attendance.');

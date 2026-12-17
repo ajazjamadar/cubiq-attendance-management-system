@@ -18,9 +18,11 @@ import {
   getAllEmployees,
   getAllUsers,
 } from '@/lib/db';
+import { isOpenShift, type Shift } from '@/lib/shifts';
 import { randomUUID } from 'crypto';
 import { getDateInTimeZone, getTimeInTimeZone } from '@/lib/date-utils';
-import { validateGeofence } from '@/lib/geo';
+import { validateAttendancePosition, type GpsReading } from '@/lib/geo';
+import type { SiteLocation, AuthSession } from '@/types';
 import { AttendanceRecord, AttendanceStatus, SupervisorAttendanceRecord } from '@/types';
 import { calculateHoursWorked, evaluatePunctuality } from '@/lib/attendance-utils';
 import {
@@ -35,18 +37,42 @@ import { trackEvent, captureError } from '@/lib/telemetry';
 import { revalidatePath } from 'next/cache';
 import { isAdminOrHigher } from '@/lib/roles';
 
+type CheckoutParams = GpsReading & {
+  attendanceId: string;
+  locationId?: string;
+  customTime?: string;
+};
+
+// Shifts currently store the site name. Never guess between duplicate sites or
+// use the client's selected site as the source of the check-out coordinates.
+async function getShiftSite(name?: string) {
+  const sites = (await getAllLocations()).filter(site => site.location_name === name);
+  if (!name || sites.length !== 1) throw new Error('Unable to identify the original work site. Contact an administrator.');
+  return sites[0];
+}
+
+async function checkPosition(session: AuthSession, site: SiteLocation, reading: GpsReading) {
+  if (!isActiveSite(site)) return { success: false as const, message: closedSiteMessage };
+  const result = validateAttendancePosition(reading, site);
+  if (result.isValid) return null;
+  await trackEvent({
+    eventType: 'geofence_block',
+    path: '/supervisor',
+    role: session.role,
+    metadata: site.location_name,
+  });
+  return { success: false as const, message: result.message };
+}
+
 /**
  * Mark Employee Check-In with GPS geofencing & RLS enforcement
  */
-export async function markEmployeeCheckInAction(params: {
+export async function markEmployeeCheckInAction(params: GpsReading & {
   employeeId: string;
   employeeName: string;
   locationId: string;
-  latitude: number;
-  longitude: number;
   customTime?: string;
   customDate?: string;
-  bypassGeofence?: boolean;
   notes?: string;
 }) {
   try {
@@ -78,44 +104,14 @@ export async function markEmployeeCheckInAction(params: {
     const employeeId = employee.employee_id;
     const employeeName = employee.name;
     const { locationId, latitude, longitude } = params;
-    const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
 
     const location = await getLocationById(locationId);
-    if (location && !isActiveSite(location)) return { success: false, message: closedSiteMessage };
     if (!location) {
       return { success: false, message: 'Assigned site location was not found.' };
     }
 
-    if (!isAdminOverride) {
-      if (isNaN(latitude) || isNaN(longitude)) {
-        return {
-          success: false,
-          message: 'GPS coordinates could not be acquired. Please enable location permissions.',
-        };
-      }
-
-      const validation = validateGeofence(
-        latitude,
-        longitude,
-        location.latitude,
-        location.longitude,
-        location.radius
-      );
-
-      if (!validation.isValid) {
-        await trackEvent({
-          eventType: 'geofence_block',
-          path: '/supervisor',
-          role: session.role,
-          metadata: `${location.location_name} (${validation.distanceMeters}m)`,
-        });
-        return {
-          success: false,
-          message: 'Outside assigned work location boundary.',
-          details: `Current distance is ${validation.distanceMeters}m from ${location.location_name} (allowed radius: ${validation.allowedRadiusMeters}m).`,
-        };
-      }
-    }
+    const blocked = await checkPosition(session, location, params);
+    if (blocked) return blocked;
 
     const now = new Date();
     const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : getDateInTimeZone(location.timezone, now);
@@ -145,8 +141,8 @@ export async function markEmployeeCheckInAction(params: {
       date,
       check_in: time,
       check_out: '-',
-      latitude: isNaN(latitude) ? location.latitude : latitude,
-      longitude: isNaN(longitude) ? location.longitude : longitude,
+      latitude,
+      longitude,
       status,
       location_name: location.location_name,
       notes: params.notes,
@@ -190,17 +186,10 @@ function checkoutTime(date: string, timezone?: string, customTime?: string) {
 /**
  * Mark Employee Check-Out
  */
-export async function markEmployeeCheckOutAction(params: {
-  attendanceId: string;
-  locationId?: string;
-  latitude?: number;
-  longitude?: number;
-  customTime?: string;
-  bypassGeofence?: boolean;
-}) {
+export async function markEmployeeCheckOutAction(params: CheckoutParams) {
   try {
     const session = await requireAdminOrSupervisorSession();
-    const { attendanceId, latitude, longitude } = params;
+    const { attendanceId } = params;
     const record = (await getAttendanceRecords()).find(
       (candidate) => candidate.attendance_id === attendanceId
     );
@@ -214,21 +203,12 @@ export async function markEmployeeCheckOutAction(params: {
     if (params.locationId && params.locationId !== employee.location_id) {
       return { success: false, message: 'Attendance record does not belong to the selected site.' };
     }
-    const locationId = employee.location_id;
-
-    const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
-    const location = await getLocationById(locationId);
-    if (!location) return { success: false, message: 'Assigned site not found.' };
-    if (!isAdminOverride) {
-      if (latitude == null || longitude == null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-        return { success: false, message: 'Enable GPS to check out at the assigned site.' };
-      }
-      const validation = validateGeofence(latitude, longitude, location.latitude, location.longitude, location.radius);
-      if (!validation.isValid) {
-        return { success: false, message: 'Outside assigned work location boundary.',
-          details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.` };
-      }
+    const location = await getShiftSite(record.location_name);
+    if (location.location_id !== employee.location_id) {
+      return { success: false, message: 'The shift site differs from the current assignment. Contact an administrator.' };
     }
+    const blocked = await checkPosition(session, location, params);
+    if (blocked) return blocked;
 
     const time = checkoutTime(record.date, location.timezone, params.customTime);
     await recordEmployeeCheckOut(attendanceId, time);
@@ -256,15 +236,12 @@ export async function markEmployeeCheckOutAction(params: {
 /**
  * Mark Supervisor Check-In with GPS geofencing
  */
-export async function markSupervisorCheckInAction(params: {
+export async function markSupervisorCheckInAction(params: GpsReading & {
   supervisorId: string;
   supervisorName: string;
   locationId: string;
-  latitude: number;
-  longitude: number;
   customDate?: string;
   customTime?: string;
-  bypassGeofence?: boolean;
   notes?: string;
 }) {
   try {
@@ -284,38 +261,13 @@ export async function markSupervisorCheckInAction(params: {
     const supervisorId = user.user_id;
     const supervisorName = user.name;
     const { locationId, latitude, longitude } = params;
-    const isAdminOverride = isAdminOrHigher(session.role) && params.bypassGeofence;
 
     const location = await getLocationById(locationId);
     if (!location) {
       return { success: false, message: 'Assigned site location not found.' };
     }
-    if (!isActiveSite(location)) return { success: false, message: closedSiteMessage };
-
-    if (!isAdminOverride) {
-      if (isNaN(latitude) || isNaN(longitude)) {
-        return {
-          success: false,
-          message: 'GPS coordinates could not be acquired. Please enable location permissions.',
-        };
-      }
-
-      const validation = validateGeofence(
-        latitude,
-        longitude,
-        location.latitude,
-        location.longitude,
-        location.radius
-      );
-
-      if (!validation.isValid) {
-        return {
-          success: false,
-          message: 'Outside assigned work location boundary.',
-          details: `Current distance is ${validation.distanceMeters}m, allowed: ${validation.allowedRadiusMeters}m.`,
-        };
-      }
-    }
+    const blocked = await checkPosition(session, location, params);
+    if (blocked) return blocked;
 
     const now = new Date();
     const date = params.customDate && isAdminOrHigher(session.role) ? params.customDate : getDateInTimeZone(location.timezone, now);
@@ -328,8 +280,8 @@ export async function markSupervisorCheckInAction(params: {
       date,
       check_in: time,
       check_out: '-',
-      latitude: isNaN(latitude) ? location.latitude : latitude,
-      longitude: isNaN(longitude) ? location.longitude : longitude,
+      latitude,
+      longitude,
       location_name: location.location_name,
       notes: params.notes,
     };
@@ -354,7 +306,8 @@ export async function markSupervisorCheckInAction(params: {
 /**
  * Mark Supervisor Check-Out
  */
-export async function markSupervisorCheckOutAction(attendanceId: string, customTime?: string) {
+export async function markSupervisorCheckOutAction(params: CheckoutParams) {
+  const { attendanceId, customTime } = params;
   try {
     const session = await requireAdminOrSupervisorSession();
     const record = (await getSupervisorAttendanceRecords()).find(
@@ -364,8 +317,14 @@ export async function markSupervisorCheckOutAction(attendanceId: string, customT
     if (!isAdminOrHigher(session.role) && record.supervisor_id !== session.user_id) {
       return { success: false, message: 'You can only check out your own attendance record.' };
     }
-    const site = (await getAllLocations()).find(l => l.location_name === record.location_name);
-    const time = checkoutTime(record.date, site?.timezone, customTime);
+    const site = await getShiftSite(record.location_name);
+    await assertCanAccessLocation(session, site.location_id);
+    if (params.locationId && site.location_id !== params.locationId) {
+      return { success: false, message: 'Attendance record does not belong to the selected site.' };
+    }
+    const blocked = await checkPosition(session, site, params);
+    if (blocked) return blocked;
+    const time = checkoutTime(record.date, site.timezone, customTime);
 
     await recordSupervisorCheckOut(attendanceId, time);
     revalidatePath('/supervisor');
@@ -381,10 +340,24 @@ export async function markSupervisorCheckOutAction(attendanceId: string, customT
   }
 }
 
+// Only closed, historical timesheet corrections and absences can be entered remotely.
+function needsLocation(today: string, date: string, checkOut: string | undefined, status?: AttendanceStatus, previous?: Shift) {
+  if (previous && (isOpenShift(previous) || previous.date >= today)) return true;
+  return status !== 'ABSENT' && (date.trim() >= today || !checkOut || checkOut === '-');
+}
+
+function checkAdminLocation(site: SiteLocation, position?: GpsReading) {
+  if (!isActiveSite(site)) return { success: false as const, error: closedSiteMessage };
+  if (!position) return { success: false as const, needsLocation: true, error: 'Location required to record attendance.' };
+  const result = validateAttendancePosition(position, site);
+  return result.isValid ? null : { success: false as const, error: result.message };
+}
+
 /**
  * ADMIN FULL CONTROL: Create attendance entry with custom timings for Employee or Supervisor
  */
 export async function adminCreateAttendanceAction(params: {
+  position?: GpsReading;
   targetType: 'EMPLOYEE' | 'SUPERVISOR';
   targetId: string;
   locationId: string;
@@ -416,6 +389,14 @@ export async function adminCreateAttendanceAction(params: {
     }
     if (!isActiveSite(location)) return { success: false, error: closedSiteMessage };
 
+    const status = params.targetType === 'EMPLOYEE' ? params.status : undefined;
+    const live = needsLocation(getDateInTimeZone(location.timezone), params.date, checkOutNorm, status);
+    if (live) {
+      const blocked = checkAdminLocation(location, params.position);
+      if (blocked) return blocked;
+    }
+    const coordinates = live ? params.position! : location;
+
     if (params.targetType === 'EMPLOYEE') {
       const employees = await getAllEmployees();
       const emp = employees.find((e) => e.employee_id === params.targetId);
@@ -437,8 +418,8 @@ export async function adminCreateAttendanceAction(params: {
         date: params.date,
         check_in: checkInNorm,
         check_out: checkOutNorm,
-        latitude: location.latitude,
-        longitude: location.longitude,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
         status: params.status || (punctuality === 'LATE' ? 'LATE' : 'PRESENT'),
         location_name: location.location_name,
         notes: params.notes || `Recorded by Admin (${session.name})`,
@@ -463,8 +444,8 @@ export async function adminCreateAttendanceAction(params: {
         date: params.date,
         check_in: checkInNorm,
         check_out: checkOutNorm,
-        latitude: location.latitude,
-        longitude: location.longitude,
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
         location_name: location.location_name,
         notes: params.notes || `Recorded by Admin (${session.name})`,
       };
@@ -487,6 +468,7 @@ export async function adminCreateAttendanceAction(params: {
  * ADMIN FULL CONTROL: Edit attendance timings/status
  */
 export async function adminUpdateAttendanceAction(params: {
+  position?: GpsReading;
   targetType: 'EMPLOYEE' | 'SUPERVISOR';
   attendanceId: string;
   date: string;
@@ -509,6 +491,16 @@ export async function adminUpdateAttendanceAction(params: {
     });
     if (!timingValidation.valid) {
       return { success: false, error: timingValidation.error };
+    }
+
+    const records = params.targetType === 'EMPLOYEE' ? await getAttendanceRecords() : await getSupervisorAttendanceRecords();
+    const previous = records.find(record => record.attendance_id === params.attendanceId);
+    if (!previous) return { success: false, error: 'Attendance record was not found.' };
+    const site = await getShiftSite(previous.location_name);
+    const status = params.targetType === 'EMPLOYEE' ? params.status : undefined;
+    if (needsLocation(getDateInTimeZone(site.timezone), params.date, checkOutNorm, status, previous)) {
+      const blocked = checkAdminLocation(site, params.position);
+      if (blocked) return blocked;
     }
 
     if (params.targetType === 'EMPLOYEE') {
@@ -649,6 +641,7 @@ export interface MonthlySheetEntryInput {
  * ADMIN: Bulk save or update up to 31 days of attendance for one employee in a single sheet
  */
 export async function adminSaveMonthlySheetAction(params: {
+  position?: GpsReading;
   employeeId: string;
   locationId: string;
   month: string;
@@ -683,6 +676,23 @@ export async function adminSaveMonthlySheetAction(params: {
 
     if (params.entries.some(entry => multiple.has(entry.date))) {
       return { success: false, error: 'A day has multiple shifts. Refresh and edit those shifts in Attendance logs.' };
+    }
+
+    // Validate every affected live shift before writing even the first row.
+    const today = getDateInTimeZone(location.timezone);
+    const liveDates = new Set<string>();
+    for (const item of params.entries) {
+      if (item.action === 'CLEAR' || !item.date?.startsWith(params.month)) continue;
+      const previous = existingByDate.get(item.date);
+      if (!needsLocation(today, item.date, item.checkOut?.trim(), item.status, previous)) continue;
+      if (emp.location_id !== location.location_id || (previous && previous.location_name !== location.location_name)) {
+        return { success: false, error: 'The shift must match the employee’s assigned work site.' };
+      }
+      liveDates.add(item.date);
+    }
+    if (liveDates.size) {
+      const blocked = checkAdminLocation(location, params.position);
+      if (blocked) return blocked;
     }
 
     let createdCount = 0;
@@ -786,8 +796,8 @@ export async function adminSaveMonthlySheetAction(params: {
           date: item.date,
           check_in: checkInNorm,
           check_out: checkOutNorm,
-          latitude: location.latitude,
-          longitude: location.longitude,
+          latitude: liveDates.has(item.date) ? params.position!.latitude : location.latitude,
+          longitude: liveDates.has(item.date) ? params.position!.longitude : location.longitude,
           status: finalStatus,
           location_name: location.location_name,
           notes: item.notes || `Monthly sheet (${session.name})`,

@@ -60,7 +60,7 @@ export async function getSeedData(): Promise<{
       address: 'Outer Ring Road, Marathahalli, Bangalore',
       latitude: 12.9352,
       longitude: 77.6944,
-      radius: 150, // 150 meters
+      radius: 100,
       supervisor_id: 'USR-SUP-1',
       supervisor_name: 'Salman (Site Supervisor)',
       status: 'ACTIVE',

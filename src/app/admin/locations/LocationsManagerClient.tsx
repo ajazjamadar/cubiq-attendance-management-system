@@ -1,5 +1,7 @@
 'use client';
 
+import { MAX_GEOFENCE_METERS, effectiveRadius } from '@/lib/geo';
+
 import { isActiveSite } from '@/lib/sites';
 import React, { useState } from 'react';
 import { useFormState, useFormStatus } from 'react-dom';
@@ -75,7 +77,7 @@ export default function LocationsManagerClient({ initialLocations: locations, su
   const [address, setAddress] = useState('');
   const [latitude, setLatitude] = useState(12.9716);
   const [longitude, setLongitude] = useState(77.5946);
-  const [radius, setRadius] = useState(100);
+  const [radius, setRadius] = useState(MAX_GEOFENCE_METERS);
   const [supervisorId, setSupervisorId] = useState('');
   const [shiftStart, setShiftStart] = useState('09:00');
   const [shiftEnd, setShiftEnd] = useState('18:00');
@@ -94,7 +96,7 @@ export default function LocationsManagerClient({ initialLocations: locations, su
     setAddress('');
     setLatitude(12.9716);
     setLongitude(77.5946);
-    setRadius(100);
+    setRadius(MAX_GEOFENCE_METERS);
     setSupervisorId('');
     setShiftStart('09:00');
     setShiftEnd('18:00');
@@ -725,15 +727,15 @@ export default function LocationsManagerClient({ initialLocations: locations, su
                   </div>
                   <div className="col-span-2 sm:col-span-1">
                     <span className="text-[11px] font-medium text-storm-600 dark:text-[#A3AAB7]">
-                      Radius (meters)
+                      Radius (10–{MAX_GEOFENCE_METERS} m)
                     </span>
                     <input
                       type="number"
                       min="10"
-                      max="20000"
+                      max={MAX_GEOFENCE_METERS}
                       required
-                      value={radius}
-                      onChange={(e) => setRadius(parseFloat(e.target.value) || 100)}
+                      value={radius || ''}
+                      onChange={(e) => setRadius(Number(e.target.value))}
                       className="control-input min-h-[38px] mt-1 w-full text-xs font-mono"
                     />
                   </div>
@@ -742,7 +744,7 @@ export default function LocationsManagerClient({ initialLocations: locations, su
                 <MapPicker
                   initialLat={latitude}
                   initialLng={longitude}
-                  radiusMeters={radius}
+                  radiusMeters={effectiveRadius(radius)}
                   isInteractive={true}
                   onLocationSelect={(lat, lng) => {
                     setLatitude(parseFloat(lat.toFixed(6)));

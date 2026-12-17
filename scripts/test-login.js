@@ -155,7 +155,33 @@ async function checkSignIn(base, password, readDb) {
       assert.ok((await load('/admin/reports')).includes('Sample site 1'));
       await change('S1', 'ACTIVE');
       assert.equal(readDb().locations[0].status, 'ACTIVE');
-      assert.ok((await load('/supervisor')).includes('Sample site 1'));
+      const field = await load('/supervisor');
+      assert.ok(field.includes('Sample site 1'));
+      assert.doesNotMatch(field, /Admin GPS override|Simulate at site/);
+      const position = metres => ({
+        latitude: 12 + metres / 6371000 * 180 / Math.PI, longitude: 77, accuracy: 5, timestamp: Date.now(),
+      });
+      const postAttendance = input => fetch(new URL('/api/v1/attendance', base), {
+        method: 'POST', headers: { cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employee_id: 'E1', location_id: 'S1', date: role === 'ADMIN' ? '2026-10-04' : '2026-10-05',
+          check_in: '08:00', ...input,
+        }),
+      });
+      for (const input of [
+        {}, { ...position(0), latitude: null }, { ...position(0), timestamp: 1 },
+        { ...position(0), accuracy: 101 }, { ...position(100.01), bypassGeofence: true },
+        { ...position(0), check_out: '17:00' },
+        { ...position(0), check_out: '17:00', checkout_position: position(100.1) },
+      ]) assert.equal((await postAttendance(input)).status, 400);
+      assert.equal((await postAttendance({ ...position(0), location_id: 'S2' })).status, 403);
+      assert.deepEqual(readDb().attendance, before.attendance);
+      const input = { ...position(100), check_out: '17:00', checkout_position: position(99.99) };
+      const accepted = await postAttendance(input);
+      assert.equal(accepted.status, 201);
+      const saved = (await accepted.json()).record;
+      assert.equal(readDb().attendance.find(row => row.attendance_id === saved.attendance_id).latitude, input.latitude);
+      console.log(role, 'attendance API location checks passed.');
     } else {
       assert.ok(!settings.includes('Search accounts'));
       for (const route of ['/admin/reports', '/admin/locations', '/admin/accounts', '/admin/system', '/admin/analytics']) {

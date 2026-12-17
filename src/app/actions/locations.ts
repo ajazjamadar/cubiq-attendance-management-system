@@ -7,10 +7,13 @@ import {
   updateLocation,
   deleteLocation,
   getAllLocations,
+  getAttendanceRecords,
+  getSupervisorAttendanceRecords,
   getLocationById,
   setSiteState,
   assignSupervisorToLocation,
 } from '@/lib/db';
+import { isOpenShift } from '@/lib/shifts';
 import { SiteLocation } from '@/types';
 import {
   requireAdminSession,
@@ -28,9 +31,9 @@ export async function createLocationAction(formData: FormData) {
 
     const locationName = (formData.get('location_name') as string)?.trim() || '';
     const address = (formData.get('address') as string)?.trim() || '';
-    const latitude = parseFloat(formData.get('latitude') as string);
-    const longitude = parseFloat(formData.get('longitude') as string);
-    const radius = parseFloat(formData.get('radius') as string) || 100;
+    const latitude = Number(formData.get('latitude')?.toString().trim() || NaN);
+    const longitude = Number(formData.get('longitude')?.toString().trim() || NaN);
+    const radius = Number(formData.get('radius'));
     const supervisorId = (formData.get('supervisor_id') as string)?.trim() || '';
     const shiftStart = (formData.get('shift_start') as string)?.trim() || '09:00';
     const shiftEnd = (formData.get('shift_end') as string)?.trim() || '18:00';
@@ -55,6 +58,9 @@ export async function createLocationAction(formData: FormData) {
       return { success: false, error: validation.error, fieldErrors: validation.fieldErrors };
     }
 
+    if ((await getAllLocations()).some(site => site.location_name === locationName)) {
+      return { success: false, error: 'Choose a unique site name so each shift identifies one site.' };
+    }
     const locationId = `LOC-${Date.now().toString().slice(-5)}`;
 
     const newLocation: SiteLocation = {
@@ -92,9 +98,9 @@ export async function updateLocationAction(formData: FormData) {
     const locationId = (formData.get('location_id') as string)?.trim() || '';
     const locationName = (formData.get('location_name') as string)?.trim() || '';
     const address = (formData.get('address') as string)?.trim() || '';
-    const latitude = parseFloat(formData.get('latitude') as string);
-    const longitude = parseFloat(formData.get('longitude') as string);
-    const radius = parseFloat(formData.get('radius') as string) || 100;
+    const latitude = Number(formData.get('latitude')?.toString().trim() || NaN);
+    const longitude = Number(formData.get('longitude')?.toString().trim() || NaN);
+    const radius = Number(formData.get('radius'));
     const supervisorId = (formData.get('supervisor_id') as string)?.trim() || '';
     const shiftStart = (formData.get('shift_start') as string)?.trim() || '09:00';
     const shiftEnd = (formData.get('shift_end') as string)?.trim() || '18:00';
@@ -125,6 +131,16 @@ export async function updateLocationAction(formData: FormData) {
 
     const site = await getLocationById(locationId);
     if (!site || !isActiveSite(site)) return { success: false, error: closedSiteMessage };
+    if (site.location_name !== locationName) {
+      const sites = await getAllLocations();
+      if (sites.some(other => other.location_name === locationName)) {
+        return { success: false, error: 'Choose a unique site name so each shift identifies one site.' };
+      }
+      const shifts = await Promise.all([getAttendanceRecords(), getSupervisorAttendanceRecords()]);
+      if (shifts.flat().some(record => record.location_name === site.location_name && isOpenShift(record))) {
+        return { success: false, error: 'Check out all open shifts before renaming this site.' };
+      }
+    }
     const updated: SiteLocation = {
       ...site,
       location_id: locationId,

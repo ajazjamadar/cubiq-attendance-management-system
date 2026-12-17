@@ -1,3 +1,4 @@
+import { effectiveRadius } from './geo';
 import { openShiftMessage, type SiteState } from './sites';
 import { summarizeViews, viewPeriod } from './page-views';
 import { getDateInTimeZone } from './date-utils';
@@ -372,10 +373,14 @@ export async function deleteUser(userId: string): Promise<void> {
 // LOCATION REPOSITORY
 // ==========================================
 
+function limitSiteRadius(site: SiteLocation): SiteLocation {
+  return { ...site, radius: effectiveRadius(site.radius) };
+}
+
 export async function getAllLocations(): Promise<SiteLocation[]> {
   const mode = getStorageMode();
   if (mode === 'postgres_sql') {
-    return await sqlGetAllLocations();
+    return (await sqlGetAllLocations()).map(limitSiteRadius);
   }
   if (mode === 'google_sheets') {
     const users = await getAllUsers();
@@ -386,9 +391,9 @@ export async function getAllLocations(): Promise<SiteLocation[]> {
       location_id: r[0] || '',
       location_name: r[1] || '',
       address: r[2] || '',
-      latitude: parseFloat(r[3]) || 0,
-      longitude: parseFloat(r[4]) || 0,
-      radius: parseFloat(r[5]) || 100,
+      latitude: Number(r[3]?.trim() || NaN),
+      longitude: Number(r[4]?.trim() || NaN),
+      radius: effectiveRadius(Number(r[5])),
       supervisor_id: r[6] || '',
       supervisor_name: userMap.get(r[6] || '') || 'Unassigned',
       status: r[12] === 'COMPLETED' || r[12] === 'INACTIVE' ? r[12] : 'ACTIVE',
@@ -399,19 +404,21 @@ export async function getAllLocations(): Promise<SiteLocation[]> {
       half_day_hours: r[11] ? parseFloat(r[11]) : 4,
     }));
   }
-  return await fileGetAllLocations();
+  return (await fileGetAllLocations()).map(limitSiteRadius);
 }
 
 export async function getLocationById(id: string): Promise<SiteLocation | null> {
   const mode = getStorageMode();
   if (mode === 'postgres_sql') {
-    return await sqlGetLocationById(id);
+    const site = await sqlGetLocationById(id);
+    return site && limitSiteRadius(site);
   }
   if (mode === 'google_sheets') {
     const locations = await getAllLocations();
     return locations.find((l) => l.location_id === id) || null;
   }
-  return await fileGetLocationById(id);
+  const site = await fileGetLocationById(id);
+  return site && limitSiteRadius(site);
 }
 
 export async function createLocation(location: SiteLocation): Promise<void> {

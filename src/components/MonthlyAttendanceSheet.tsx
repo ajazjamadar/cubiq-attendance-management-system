@@ -1,5 +1,7 @@
 'use client';
 
+import { saveWithLocation } from '@/lib/gps';
+
 import { isActiveSite } from '@/lib/sites';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Employee, SiteLocation, AttendanceRecord, AttendanceStatus } from '@/types';
@@ -433,12 +435,13 @@ export default function MonthlyAttendanceSheet({
       });
     });
 
-    const res = await adminSaveMonthlySheetAction({
+    const res = await saveWithLocation(position => adminSaveMonthlySheetAction({
+      position,
       employeeId: selectedEmployee.employee_id,
       locationId: activeLocation.location_id,
       month: selectedMonth,
       entries: payload,
-    });
+    }));
 
     if (!res.success) {
       setFeedback({ type: 'error', msg: res.error || 'Failed to save monthly sheet.' });
